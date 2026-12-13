@@ -64,7 +64,7 @@ In Claude Code, run one stage at a time:
 
 Each stage ends with a script that checks the result. After step 3, no AI is
 needed: `make validate` and `make api-test` do the same work locally and in CI.
-On GitHub, the HTML report is under **Artifacts** on the workflow run page.
+On GitHub, a comment on the PR shows the result and links to the HTML report.
 
 To show a test catching a bug, change `MaxTextLength` in
 `services/post-service/internal/posts/posts.go` to 300, then run `make up` and
