@@ -12,7 +12,7 @@ services/
 │   ├── docs/                # openapi.yaml and requirements.md
 │   ├── cmd/, internal/      # Go code
 │   ├── migrations/
-│   ├── test/                # filled by the skills, empty for now
+│   ├── test/                # written by the skills
 │   ├── Dockerfile
 │   └── docker-compose.yml   # service + database + mocked user-service
 └── user-service/docs/       # the contract, with the mock's example data
@@ -60,10 +60,11 @@ In Claude Code, run one stage at a time:
 | 2 | `/api-test-design services/post-service` | `test-cases.yaml`, `coverage.md` |
 | Review | A person sets `review.status: approved` and `review.by` | |
 | 3 | `/api-test-automate services/post-service` | `api/*_test.go` |
-| 4 | `/api-test-report services/post-service` | `report.md` |
+| 4 | `/api-test-report services/post-service` | `report.html` |
 
 Each stage ends with a script that checks the result. After step 3, no AI is
 needed: `make validate` and `make api-test` do the same work locally and in CI.
+On GitHub, the HTML report is under **Artifacts** on the workflow run page.
 
 To show a test catching a bug, change `MaxTextLength` in
 `services/post-service/internal/posts/posts.go` to 300, then run `make up` and

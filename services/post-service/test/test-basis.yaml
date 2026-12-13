@@ -1,0 +1,224 @@
+service: post-service
+prefix: PST
+sources:
+  - docs/openapi.yaml
+  - docs/requirements.md
+  - ../user-service/docs/openapi.yaml
+operations:
+- id: createPost
+  method: POST
+  path: /posts
+  statuses:
+  - 201
+  - 400
+  - 401
+  - 403
+  - 503
+- id: getPost
+  method: GET
+  path: /posts/{postId}
+  statuses:
+  - 200
+  - 401
+  - 404
+- id: deletePost
+  method: DELETE
+  path: /posts/{postId}
+  statuses:
+  - 204
+  - 401
+  - 403
+  - 404
+- id: likePost
+  method: PUT
+  path: /posts/{postId}/like
+  statuses:
+  - 204
+  - 401
+  - 404
+- id: unlikePost
+  method: DELETE
+  path: /posts/{postId}/like
+  statuses:
+  - 204
+  - 401
+  - 404
+- id: getTimeline
+  method: GET
+  path: /timeline
+  statuses:
+  - 200
+  - 400
+  - 401
+  - 503
+rules:
+  - id: PST-R01
+    statement: >-
+      Post text has 1 to 280 characters, counted after leading and trailing
+      whitespace is removed. An emoji such as 😀 counts as one character. Text
+      that is too long or contains the NUL character is refused with 400.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: Post text has 1 to 280 characters. Leading and trailing whitespace is removed first.
+  - id: PST-R02
+    statement: Text that is only whitespace is refused with 400.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: Text that is only whitespace is rejected.
+  - id: PST-R03
+    statement: >-
+      Only an active user can create a post. A suspended user is refused with
+      403, and a user that user-service does not know is refused with 401.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: Only an active user can create a post. A suspended user is refused. An unknown user is not authenticated.
+  - id: PST-R04
+    statement: Only the author can delete a post. Anyone else is refused with 403.
+    operations: [deletePost]
+    source: docs/requirements.md
+    quote: Only the author can delete a post.
+  - id: PST-R05
+    statement: >-
+      A user can like a post once. Liking again, or removing a like that is not
+      there, succeeds with 204 and leaves likeCount unchanged.
+    operations: [likePost, unlikePost]
+    source: docs/requirements.md
+    quote: A user can like a post once. Liking again, or removing a like that is not there, succeeds and changes nothing.
+  - id: PST-R06
+    statement: >-
+      The timeline shows the user's own posts and those of the users they
+      follow, newest first, and no other posts.
+    operations: [getTimeline]
+    source: docs/requirements.md
+    quote: The timeline shows the user's own posts and those of the users they follow, newest first.
+  - id: PST-R07
+    statement: >-
+      The timeline is paginated with a cursor. limit is 1 to 50 and defaults to
+      20; any other limit is refused with 400. Pages never overlap, even if a
+      new post arrives between requests.
+    operations: [getTimeline]
+    source: docs/requirements.md
+    quote: The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests.
+  - id: PST-R08
+    statement: >-
+      If user-service is unavailable, creating a post or reading the timeline
+      returns 503, and no post is stored.
+    operations: [createPost, getTimeline]
+    source: docs/requirements.md
+    quote: If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored.
+  - id: PST-R09
+    statement: A request without an X-User-Id header is refused with 401.
+    operations: [createPost, getPost, deletePost, likePost, unlikePost, getTimeline]
+    source: docs/requirements.md
+    quote: Every request needs an `X-User-Id` header.
+  - id: PST-R10
+    statement: >-
+      Reading, deleting, liking and unliking a post do not check that the user
+      exists, so an unknown user is accepted.
+    operations: [getPost, deletePost, likePost, unlikePost]
+    source: docs/requirements.md
+    quote: Reading, deleting, liking and unliking a post do not check that the user exists.
+  - id: PST-R11
+    statement: A malformed post ID returns 404, like the ID of a post that does not exist.
+    operations: [getPost, deletePost, likePost, unlikePost]
+    source: docs/requirements.md
+    quote: A malformed post ID is treated like the ID of a post that does not exist.
+  - id: PST-R12
+    statement: A malformed cursor is refused with 400.
+    operations: [getTimeline]
+    source: docs/requirements.md
+    quote: A malformed cursor is refused.
+  - id: PST-R13
+    statement: >-
+      Suspension only stops a user from creating posts. They can still read the
+      timeline, like, unlike and delete their own posts.
+    operations: [getTimeline, likePost, unlikePost, deletePost]
+    source: docs/requirements.md
+    quote: Suspension only stops a user from creating posts. They can still read the timeline, like, unlike and delete their own posts.
+  - id: PST-R14
+    statement: Users can like their own posts.
+    operations: [likePost]
+    source: docs/requirements.md
+    quote: Users can like their own posts.
+  - id: PST-R15
+    statement: >-
+      The post text is checked before the user, so a suspended or unknown user
+      who sends invalid text gets 400.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: The post text is checked before the user. A suspended or unknown user who sends invalid text gets 400.
+  - id: PST-C01
+    statement: A request body without text is refused with 400.
+    operations: [createPost]
+    source: docs/openapi.yaml
+    quote: "required: [text]"
+  - id: PST-C02
+    statement: A request body with a field other than text is refused with 400.
+    operations: [createPost]
+    source: docs/openapi.yaml
+    quote: "NewPost: type: object additionalProperties: false"
+  - id: PST-C03
+    statement: A text value that is not a string is refused with 400.
+    operations: [createPost]
+    source: docs/openapi.yaml
+    quote: "text: type: string description: 1 to 280 characters after trimming, see PST-R01."
+  - id: PST-C04
+    statement: >-
+      Creating a post returns 201 with the post: id, authorId, text, likeCount
+      and createdAt.
+    operations: [createPost]
+    source: docs/openapi.yaml
+    quote: "required: [id, authorId, text, likeCount, createdAt]"
+  - id: PST-C05
+    statement: An existing post can be read, and returns 200 with the post.
+    operations: [getPost]
+    source: docs/openapi.yaml
+    quote: "summary: Get a post"
+  - id: PST-C06
+    statement: An author who deletes their own post gets 204, and the post no longer exists.
+    operations: [deletePost]
+    source: docs/openapi.yaml
+    quote: "description: Post deleted"
+  - id: PST-C07
+    statement: Reading, deleting, liking or unliking a post that does not exist returns 404.
+    operations: [getPost, deletePost, likePost, unlikePost]
+    source: docs/openapi.yaml
+    quote: "description: No such post"
+  - id: PST-C08
+    statement: After a user removes their like, the post is no longer liked by them.
+    operations: [unlikePost]
+    source: docs/openapi.yaml
+    quote: "description: The post is not liked by the user"
+  - id: PST-C09
+    statement: nextCursor is absent on the last page of the timeline.
+    operations: [getTimeline]
+    source: docs/openapi.yaml
+    quote: "description: Absent on the last page."
+  - id: PST-C10
+    statement: Reading the timeline as a user that user-service does not know returns 401.
+    operations: [getTimeline]
+    source: docs/openapi.yaml
+    quote: "description: Missing or unknown user"
+fixtures:
+  - id: usr-alice
+    description: Active, follows usr-bob
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-bob
+    description: Active, follows nobody
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-tina
+    description: Active, follows usr-theo
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-theo
+    description: Active, follows nobody
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-suspended
+    description: Suspended, follows nobody
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-missing
+    description: Unknown user, user-service answers 404
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-broken
+    description: user-service answers 500 for this user, which stands for it being unavailable
+    source: ../user-service/docs/openapi.yaml
+open_questions: []

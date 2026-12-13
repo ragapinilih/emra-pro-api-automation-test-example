@@ -82,9 +82,17 @@ jobs:
         if: steps.tests.outputs.found == 'true'
         run: make api-test
 
-      - name: Publish the report
+      - name: Show the report in the run summary
         if: always() && steps.tests.outputs.found == 'true'
         run: if [ -f "$DIR/test/report.md" ]; then cat "$DIR/test/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # One file, not zipped, so it opens in the browser.
+      - name: Upload the HTML report
+        if: always() && steps.tests.outputs.found == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: services/post-service/test/report.html
+          archive: false
 
       - name: Show logs
         if: failure()

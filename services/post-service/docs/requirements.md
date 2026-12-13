@@ -14,9 +14,16 @@ every API test names the rule it covers.
 | PST-R07 | The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests. | 400 |
 | PST-R08 | If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored. | 503 |
 | PST-R09 | Every request needs an `X-User-Id` header. | 401 |
+| PST-R10 | Reading, deleting, liking and unliking a post do not check that the user exists. Only creating a post and reading the timeline do. | n/a |
+| PST-R11 | A malformed post ID is treated like the ID of a post that does not exist. | 404 |
+| PST-R12 | A malformed cursor is refused. | 400 |
+| PST-R13 | Suspension only stops a user from creating posts. They can still read the timeline, like, unlike and delete their own posts. | n/a |
+| PST-R14 | Users can like their own posts. | n/a |
+| PST-R15 | The post text is checked before the user. A suspended or unknown user who sends invalid text gets 400. | 400 |
 
 ## Scope notes
 
 - `X-User-Id` stands in for real authentication, to keep the demo small. In
   production, a gateway would set it after checking a token.
-- Liking, unliking, reading and deleting a post do not call user-service.
+- Liking, unliking, reading and deleting a post do not call user-service, so
+  they keep working when it is down.
