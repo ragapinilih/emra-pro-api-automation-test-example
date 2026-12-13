@@ -44,6 +44,9 @@ jobs:
     if: needs.changes.outputs.post-service == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: write # to comment the result on the PR
     env:
       SERVICE: post-service
       DIR: services/post-service
@@ -82,9 +85,45 @@ jobs:
         if: steps.tests.outputs.found == 'true'
         run: make api-test
 
-      - name: Publish the report
+      - name: Show the report in the run summary
         if: always() && steps.tests.outputs.found == 'true'
         run: if [ -f "$DIR/test/report.md" ]; then cat "$DIR/test/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      # One file, not zipped, so it opens in the browser.
+      - name: Upload the HTML report
+        id: upload
+        if: always() && steps.tests.outputs.found == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: services/post-service/test/report.html
+          archive: false
+
+      # Each run updates the same comment. Forks get a read-only token, so skip them.
+      - name: Comment the result on the PR
+        if: >-
+          always() && steps.tests.outputs.found == 'true' &&
+          github.event_name == 'pull_request' &&
+          github.event.pull_request.head.repo.full_name == github.repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR: ${{ github.event.pull_request.number }}
+          COMMIT: ${{ github.event.pull_request.head.sha }}
+          REPORT_URL: ${{ steps.upload.outputs.artifact-url }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            if [ -f "$DIR/test/report.md" ]; then
+              # The title, result and counts, without the details.
+              sed -e '/^## Results by rule/,$d' -e '/^Written by/d' "$DIR/test/report.md"
+            else
+              printf '# API test report: %s\n\n**The tests did not run.**\n\n' "$SERVICE"
+            fi
+            if [ -n "$REPORT_URL" ]; then
+              printf '**[Open the HTML report](%s)** · ' "$REPORT_URL"
+            fi
+            printf '[Workflow run](%s) · Commit %s\n' "$RUN_URL" "$COMMIT"
+          } > comment.md
+          gh pr comment "$PR" --body-file comment.md --edit-last --create-if-none
 
       - name: Show logs
         if: failure()
