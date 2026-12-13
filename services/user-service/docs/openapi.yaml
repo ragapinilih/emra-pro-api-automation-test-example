@@ -1,0 +1,117 @@
+openapi: 3.0.3
+info:
+  title: user-service
+  version: 1.0.0
+  description: >-
+    The part of user-service that post-service uses. Microcks turns the named
+    examples into a mock: an example called "alice" links the userId parameter
+    to the response with the same name.
+paths:
+  /users/{userId}:
+    get:
+      operationId: getUser
+      summary: Get a user
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            alice: { value: usr-alice }
+            bob: { value: usr-bob }
+            tina: { value: usr-tina }
+            theo: { value: usr-theo }
+            suspended: { value: usr-suspended }
+            missing: { value: usr-missing }
+            broken: { value: usr-broken }
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/User' }
+              examples:
+                alice: { value: { id: usr-alice, username: alice, status: active } }
+                bob: { value: { id: usr-bob, username: bob, status: active } }
+                tina: { value: { id: usr-tina, username: tina, status: active } }
+                theo: { value: { id: usr-theo, username: theo, status: active } }
+                suspended: { value: { id: usr-suspended, username: suspended, status: suspended } }
+        '404':
+          description: No such user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                missing: { value: { code: NOT_FOUND, message: user not found } }
+        '500':
+          description: Unexpected failure
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                broken: { value: { code: INTERNAL, message: internal error } }
+  /users/{userId}/following:
+    get:
+      operationId: getFollowing
+      summary: List the users this user follows
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema: { type: string }
+          examples:
+            alice: { value: usr-alice }
+            bob: { value: usr-bob }
+            tina: { value: usr-tina }
+            theo: { value: usr-theo }
+            suspended: { value: usr-suspended }
+            missing: { value: usr-missing }
+            broken: { value: usr-broken }
+      responses:
+        '200':
+          description: Found
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Following' }
+              examples:
+                alice: { value: { userIds: [usr-bob] } }
+                bob: { value: { userIds: [] } }
+                tina: { value: { userIds: [usr-theo] } }
+                theo: { value: { userIds: [] } }
+                suspended: { value: { userIds: [] } }
+        '404':
+          description: No such user
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                missing: { value: { code: NOT_FOUND, message: user not found } }
+        '500':
+          description: Unexpected failure
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Error' }
+              examples:
+                broken: { value: { code: INTERNAL, message: internal error } }
+components:
+  schemas:
+    User:
+      type: object
+      required: [id, username, status]
+      properties:
+        id: { type: string }
+        username: { type: string }
+        status: { type: string, enum: [active, suspended] }
+    Following:
+      type: object
+      required: [userIds]
+      properties:
+        userIds:
+          type: array
+          items: { type: string }
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }

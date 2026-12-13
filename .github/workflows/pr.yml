@@ -1,0 +1,100 @@
+name: PR
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Select: test a service only if this change can affect it.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      post-service: ${{ steps.diff.outputs.post-service }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - id: diff
+        env:
+          BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          # post-service depends on the user-service contract, not on its code.
+          paths='^(services/post-service/|services/user-service/docs/openapi\.yaml$|go\.(mod|sum)$|Makefile$|\.dockerignore$|\.claude/skills/|\.github/workflows/)'
+          # Without a usable base commit, such as on the first push, test everything.
+          if ! files=$(git diff --name-only "$BASE...HEAD"); then
+            affected=true
+          elif grep -qE "$paths" <<< "$files"; then
+            affected=true
+          else
+            affected=false
+          fi
+          echo "post-service=$affected" >> "$GITHUB_OUTPUT"
+          echo "post-service affected: $affected" >> "$GITHUB_STEP_SUMMARY"
+
+  post-service:
+    needs: changes
+    if: needs.changes.outputs.post-service == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      SERVICE: post-service
+      DIR: services/post-service
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+      - uses: astral-sh/setup-uv@v10.4.2
+
+      - name: Format, vet and build
+        run: make check
+
+      # The temporary environment exists only on this runner and ends with the job.
+      - name: Start the environment with a mocked user-service
+        run: make up
+
+      # The tests are generated with the skills. Until then, say so clearly.
+      - name: Look for API tests
+        id: tests
+        run: |
+          if compgen -G "$DIR/test/api/*_test.go" > /dev/null; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "found=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::post-service has no API tests yet"
+            echo "No API tests yet: only the build and startup were checked." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+      # No AI from here on: scripts check, run and report what people approved.
+      - name: Check that cases are approved and match the tests
+        if: steps.tests.outputs.found == 'true'
+        run: make validate
+
+      - name: Run the API tests
+        if: steps.tests.outputs.found == 'true'
+        run: make api-test
+
+      - name: Publish the report
+        if: always() && steps.tests.outputs.found == 'true'
+        run: if [ -f "$DIR/test/report.md" ]; then cat "$DIR/test/report.md" >> "$GITHUB_STEP_SUMMARY"; fi
+
+      - name: Show logs
+        if: failure()
+        run: make logs
+
+  # The only check to mark as required. Skipped jobs are fine, failed ones are not.
+  ci-passed:
+    needs: [changes, post-service]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - if: contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
+        run: exit 1

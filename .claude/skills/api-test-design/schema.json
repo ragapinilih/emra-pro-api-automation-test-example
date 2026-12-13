@@ -1,0 +1,60 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Test cases",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "review", "cases", "uncovered"],
+  "properties": {
+    "service": { "type": "string", "minLength": 1 },
+    "review": {
+      "type": "object", "additionalProperties": false,
+      "required": ["status"],
+      "properties": {
+        "status": { "enum": ["draft", "approved"] },
+        "by": { "type": "string", "minLength": 1 }
+      },
+      "if": { "properties": { "status": { "const": "approved" } } },
+      "then": { "required": ["by"] }
+    },
+    "cases": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "title", "type", "covers", "operation", "given", "request", "expect"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^TC-[A-Z]{2,5}-[0-9]{3}$" },
+          "title": { "type": "string", "minLength": 1, "maxLength": 100 },
+          "type": { "enum": ["positive", "negative", "edge"] },
+          "covers": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+          "operation": { "type": "string" },
+          "given": { "type": "array", "items": { "type": "string" } },
+          "request": {
+            "type": "object", "additionalProperties": false,
+            "properties": {
+              "user": { "type": ["string", "null"], "description": "null means no user is sent" },
+              "path": { "type": "object" },
+              "query": { "type": "object" },
+              "body": {}
+            }
+          },
+          "expect": {
+            "type": "object", "additionalProperties": false,
+            "required": ["status"],
+            "properties": {
+              "status": { "type": "integer" },
+              "checks": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    },
+    "uncovered": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["rule", "reason"],
+        "properties": { "rule": { "type": "string" }, "reason": { "type": "string", "minLength": 1 } }
+      }
+    }
+  }
+}

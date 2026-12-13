@@ -1,0 +1,22 @@
+# post-service requirements
+
+Rules the OpenAPI contract cannot fully express. Each rule has a stable ID, and
+every API test names the rule it covers.
+
+| ID | Rule | Result when broken |
+|---|---|---|
+| PST-R01 | Post text has 1 to 280 characters. Leading and trailing whitespace is removed first. An emoji such as 😀 counts as one character. The NUL character is not allowed. | 400 |
+| PST-R02 | Text that is only whitespace is rejected. | 400 |
+| PST-R03 | Only an active user can create a post. A suspended user is refused. An unknown user is not authenticated. | 403 / 401 |
+| PST-R04 | Only the author can delete a post. | 403 |
+| PST-R05 | A user can like a post once. Liking again, or removing a like that is not there, succeeds and changes nothing. | n/a |
+| PST-R06 | The timeline shows the user's own posts and those of the users they follow, newest first. | n/a |
+| PST-R07 | The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests. | 400 |
+| PST-R08 | If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored. | 503 |
+| PST-R09 | Every request needs an `X-User-Id` header. | 401 |
+
+## Scope notes
+
+- `X-User-Id` stands in for real authentication, to keep the demo small. In
+  production, a gateway would set it after checking a token.
+- Liking, unliking, reading and deleting a post do not call user-service.

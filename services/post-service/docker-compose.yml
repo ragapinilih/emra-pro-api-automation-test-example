@@ -1,0 +1,47 @@
+# post-service with its own database and a mocked user-service.
+# Start it from the repo root with: make up
+name: post-service
+
+services:
+  post-service:
+    build:
+      context: ../.. # the repo root, where go.mod is
+      dockerfile: services/post-service/Dockerfile
+    environment:
+      DATABASE_URL: postgres://posts:posts@post-db:5432/posts
+      USER_SERVICE_URL: http://user-service-mock:8080/rest/user-service/1.0.0
+    ports: ["8081:8080"]
+    depends_on:
+      post-db: { condition: service_healthy }
+      load-user-contract: { condition: service_completed_successfully }
+
+  # No named volume: a new environment starts with an empty database.
+  post-db:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: posts
+      POSTGRES_PASSWORD: posts
+      POSTGRES_DB: posts
+    volumes:
+      - ./migrations:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      # Over TCP, because the migrations run on a socket-only server first.
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "posts"]
+      interval: 1s
+      retries: 30
+
+  # Microcks answers as user-service, using the examples in its contract.
+  user-service-mock:
+    image: quay.io/microcks/microcks-uber:latest-native
+    ports: ["8585:8080"] # UI at http://localhost:8585
+
+  # Runs once: gives the user-service contract to the mock, then exits.
+  load-user-contract:
+    image: curlimages/curl:latest
+    volumes:
+      - ../user-service/docs/openapi.yaml:/user-service.yaml:ro
+    command: >-
+      --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors
+      --form file=@/user-service.yaml
+      "http://user-service-mock:8080/api/artifact/upload?mainArtifact=true"
+    depends_on: [user-service-mock]

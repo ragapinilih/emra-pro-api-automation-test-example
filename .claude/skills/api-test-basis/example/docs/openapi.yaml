@@ -1,0 +1,19 @@
+openapi: 3.0.3
+info: { title: bookmark-service, version: 1.0.0 }
+paths:
+  /bookmarks:
+    post:
+      operationId: saveBookmark
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [url]
+              properties:
+                url: { type: string }
+                title: { type: string }
+      responses:
+        '200': { description: The URL was already saved }
+        '201': { description: Bookmark created }
+        '400': { description: Invalid input }

@@ -1,0 +1,153 @@
+openapi: 3.0.3
+info:
+  title: post-service
+  version: 1.0.0
+  description: Posts, likes and the timeline. Business rules are in requirements.md.
+servers:
+  - url: http://localhost:8081
+security:
+  - userId: []
+paths:
+  /posts:
+    post:
+      operationId: createPost
+      summary: Create a post
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/NewPost' }
+      responses:
+        '201':
+          description: Post created
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /posts/{postId}:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    get:
+      operationId: getPost
+      summary: Get a post
+      responses:
+        '200':
+          description: The post
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Post' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: deletePost
+      summary: Delete your own post
+      responses:
+        '204': { description: Post deleted }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '403': { $ref: '#/components/responses/Forbidden' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /posts/{postId}/like:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    put:
+      operationId: likePost
+      summary: Like a post
+      responses:
+        '204': { description: The post is liked by the user }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+    delete:
+      operationId: unlikePost
+      summary: Remove a like
+      responses:
+        '204': { description: The post is not liked by the user }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '404': { $ref: '#/components/responses/NotFound' }
+  /timeline:
+    get:
+      operationId: getTimeline
+      summary: Posts by the user and the users they follow, newest first
+      parameters:
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 50, default: 20 }
+        - name: cursor
+          in: query
+          description: The nextCursor of the previous page. Treat it as opaque.
+          schema: { type: string }
+      responses:
+        '200':
+          description: One page of the timeline
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Timeline' }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/Unauthorized' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+components:
+  securitySchemes:
+    userId: { type: apiKey, in: header, name: X-User-Id }
+  parameters:
+    PostId:
+      name: postId
+      in: path
+      required: true
+      schema: { type: string }
+  schemas:
+    NewPost:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text:
+          type: string
+          description: 1 to 280 characters after trimming, see PST-R01.
+    Post:
+      type: object
+      additionalProperties: false
+      required: [id, authorId, text, likeCount, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        authorId: { type: string }
+        text: { type: string, minLength: 1, maxLength: 280 }
+        likeCount: { type: integer, minimum: 0 }
+        createdAt: { type: string, format: date-time }
+    Timeline:
+      type: object
+      additionalProperties: false
+      required: [items]
+      properties:
+        items:
+          type: array
+          items: { $ref: '#/components/schemas/Post' }
+        nextCursor:
+          type: string
+          description: Absent on the last page.
+    Error:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, USER_SERVICE_UNAVAILABLE, INTERNAL]
+        message: { type: string }
+  responses:
+    BadRequest:
+      description: Invalid input
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unauthorized:
+      description: Missing or unknown user
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Forbidden:
+      description: The user may not do this
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    NotFound:
+      description: No such post
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Unavailable:
+      description: user-service is unavailable
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

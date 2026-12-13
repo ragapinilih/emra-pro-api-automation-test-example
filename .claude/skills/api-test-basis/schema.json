@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Test basis",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["service", "prefix", "sources", "operations", "rules", "fixtures", "open_questions"],
+  "properties": {
+    "service": { "type": "string", "minLength": 1 },
+    "prefix": { "type": "string", "pattern": "^[A-Z]{2,5}$" },
+    "sources": {
+      "description": "Paths relative to the service directory",
+      "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" }
+    },
+    "operations": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "method", "path", "statuses"],
+        "properties": {
+          "id": { "type": "string" },
+          "method": { "enum": ["GET", "POST", "PUT", "PATCH", "DELETE"] },
+          "path": { "type": "string", "pattern": "^/" },
+          "statuses": { "type": "array", "items": { "type": "integer" } }
+        }
+      }
+    },
+    "rules": {
+      "type": "array", "minItems": 1,
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "statement", "operations", "source", "quote"],
+        "properties": {
+          "id": { "type": "string", "pattern": "^[A-Z]{2,5}-[RC][0-9]{2}$" },
+          "statement": { "type": "string", "minLength": 1 },
+          "operations": { "type": "array", "minItems": 1, "uniqueItems": true, "items": { "type": "string" } },
+          "source": { "type": "string" },
+          "quote": { "type": "string", "minLength": 5 }
+        }
+      }
+    },
+    "fixtures": {
+      "type": "array",
+      "items": {
+        "type": "object", "additionalProperties": false,
+        "required": ["id", "description", "source"],
+        "properties": {
+          "id": { "type": "string" },
+          "description": { "type": "string" },
+          "source": { "type": "string" }
+        }
+      }
+    },
+    "open_questions": { "type": "array", "items": { "type": "string" } }
+  }
+}

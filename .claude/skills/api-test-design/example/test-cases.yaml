@@ -1,0 +1,49 @@
+# Designed from ../../api-test-basis/example/test/test-basis.yaml
+service: bookmark-service
+review:
+  status: draft
+cases:
+  - id: TC-BMK-001
+    title: Accepts a title of exactly 50 characters
+    type: edge
+    covers: [BMK-R01]
+    operation: saveBookmark
+    given: []
+    request:
+      body: { url: "https://example.com/a", title: '"a" repeated 50 times' }
+    expect:
+      status: 201
+  - id: TC-BMK-002
+    title: Refuses a title of 51 characters
+    type: negative
+    covers: [BMK-R01]
+    operation: saveBookmark
+    given: []
+    request:
+      body: { url: "https://example.com/b", title: '"a" repeated 51 times' }
+    expect:
+      status: 400
+  - id: TC-BMK-003
+    title: Returns the existing bookmark when a URL is saved again
+    type: edge
+    covers: [BMK-R02]
+    operation: saveBookmark
+    given:
+      - https://example.com/c is already saved
+    request:
+      body: { url: "https://example.com/c" }
+    expect:
+      status: 200
+      checks:
+        - id equals the id of the first bookmark
+  - id: TC-BMK-004
+    title: Refuses a request without url
+    type: negative
+    covers: [BMK-C01]
+    operation: saveBookmark
+    given: []
+    request:
+      body: { title: No address }
+    expect:
+      status: 400
+uncovered: []

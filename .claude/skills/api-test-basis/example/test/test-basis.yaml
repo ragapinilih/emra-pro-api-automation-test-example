@@ -1,0 +1,29 @@
+service: bookmark-service
+prefix: BMK
+sources:
+  - docs/openapi.yaml
+  - docs/requirements.md
+operations:
+  - id: saveBookmark
+    method: POST
+    path: /bookmarks
+    statuses: [200, 201, 400]
+rules:
+  - id: BMK-R01
+    statement: A title longer than 50 characters is refused with 400.
+    operations: [saveBookmark]
+    source: docs/requirements.md
+    quote: A title has at most 50 characters.
+  - id: BMK-R02
+    statement: Saving a URL that is already saved returns the existing bookmark with 200.
+    operations: [saveBookmark]
+    source: docs/requirements.md
+    quote: Saving a URL twice returns the existing bookmark.
+  - id: BMK-C01
+    statement: A request without url is refused with 400.
+    operations: [saveBookmark]
+    source: docs/openapi.yaml
+    quote: "required: [url]"
+fixtures: []
+open_questions:
+  - Are URLs that differ only by a trailing slash the same bookmark?
