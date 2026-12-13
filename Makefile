@@ -26,5 +26,5 @@ validate: ## Check the test basis, the approved cases and the tests against each
 	uv run $(SKILLS)/api-test-design/scripts/validate.py $(DIR) --approved
 	uv run $(SKILLS)/api-test-automate/scripts/validate.py $(DIR)
 
-api-test: ## Run the API tests and write test/report.md
+api-test: ## Run the API tests and write test/report.html
 	uv run $(SKILLS)/api-test-report/scripts/report.py $(DIR)
