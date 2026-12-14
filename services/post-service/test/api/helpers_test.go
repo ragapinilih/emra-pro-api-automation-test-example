@@ -57,27 +57,33 @@ func baseURL() string {
 	return "http://localhost:8081"
 }
 
-// call sends one request, checks the status, and decodes the response into out.
-// With out nil, the response must have no body.
+// call sends one JSON request as user, checks the status, and decodes the
+// response into out. With out nil, the response must have no body.
 func call(t *testing.T, method, path, user string, request any, wantStatus int, out any) {
 	t.Helper()
-	var payload io.Reader
-	if request != nil {
-		encoded, err := json.Marshal(request)
-		if err != nil {
-			t.Fatal(err)
-		}
-		payload = bytes.NewReader(encoded)
+	headers := map[string]string{}
+	if user != noUser {
+		headers["X-User-Id"] = user
 	}
-	req, err := http.NewRequest(method, baseURL()+path, payload)
+	var payload []byte
+	if request != nil {
+		payload = encode(t, request)
+	}
+	send(t, method, path, headers, payload, wantStatus, out)
+}
+
+// send is call for a raw payload and any headers.
+func send(t *testing.T, method, path string, headers map[string]string, payload []byte, wantStatus int, out any) {
+	t.Helper()
+	req, err := http.NewRequest(method, baseURL()+path, bytes.NewReader(payload))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if request != nil {
+	if len(payload) > 0 {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	if user != noUser {
-		req.Header.Set("X-User-Id", user)
+	for name, value := range headers {
+		req.Header.Set(name, value)
 	}
 	resp, err := client.Do(req)
 	if err != nil {
@@ -102,6 +108,15 @@ func call(t *testing.T, method, path, user string, request any, wantStatus int, 
 	if err := dec.Decode(out); err != nil {
 		t.Fatalf("%s %s: response does not match the contract: %v; body: %s", method, path, err, raw)
 	}
+}
+
+func encode(t *testing.T, value any) []byte {
+	t.Helper()
+	encoded, err := json.Marshal(value)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return encoded
 }
 
 // refused sends one request and checks the status and the error code.

@@ -4,6 +4,7 @@ sources:
   - docs/openapi.yaml
   - docs/requirements.md
   - ../user-service/docs/openapi.yaml
+  - ../moderation-service/docs/openapi.yaml
 operations:
 - id: createPost
   method: POST
@@ -43,6 +44,23 @@ operations:
   - 204
   - 401
   - 404
+- id: reportPost
+  method: POST
+  path: /posts/{postId}/report
+  statuses:
+  - 202
+  - 401
+  - 404
+  - 503
+- id: receiveModerationResult
+  method: POST
+  path: /callbacks/moderation
+  statuses:
+  - 204
+  - 400
+  - 401
+  - 404
+  - 409
 - id: getTimeline
   method: GET
   path: /timeline
@@ -107,20 +125,20 @@ rules:
     source: docs/requirements.md
     quote: If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored.
   - id: PST-R09
-    statement: A request without an X-User-Id header is refused with 401.
-    operations: [createPost, getPost, deletePost, likePost, unlikePost, getTimeline]
+    statement: A request without an X-User-Id header is refused with 401. The moderation callback is the exception.
+    operations: [createPost, getPost, deletePost, likePost, unlikePost, reportPost, getTimeline]
     source: docs/requirements.md
-    quote: Every request needs an `X-User-Id` header.
+    quote: Every request needs an `X-User-Id` header, except the moderation callback, which is signed instead.
   - id: PST-R10
     statement: >-
-      Reading, deleting, liking and unliking a post do not check that the user
-      exists, so an unknown user is accepted.
-    operations: [getPost, deletePost, likePost, unlikePost]
+      Reading, deleting, liking, unliking and reporting a post do not check that
+      the user exists, so an unknown user is accepted.
+    operations: [getPost, deletePost, likePost, unlikePost, reportPost]
     source: docs/requirements.md
-    quote: Reading, deleting, liking and unliking a post do not check that the user exists.
+    quote: Reading, deleting, liking, unliking and reporting a post do not check that the user exists.
   - id: PST-R11
     statement: A malformed post ID returns 404, like the ID of a post that does not exist.
-    operations: [getPost, deletePost, likePost, unlikePost]
+    operations: [getPost, deletePost, likePost, unlikePost, reportPost]
     source: docs/requirements.md
     quote: A malformed post ID is treated like the ID of a post that does not exist.
   - id: PST-R12
@@ -147,6 +165,48 @@ rules:
     operations: [createPost]
     source: docs/requirements.md
     quote: The post text is checked before the user. A suspended or unknown user who sends invalid text gets 400.
+  - id: PST-R16
+    statement: >-
+      Any user can report a post. Reporting returns 202 with a report ID, and the post stays visible until the result arrives.
+    operations: [reportPost]
+    source: docs/requirements.md
+    quote: Any user can report a post. post-service asks moderation-service to check it and returns a report ID. The post stays visible until the result arrives.
+  - id: PST-R17
+    statement: >-
+      If moderation-service is unavailable, reporting a post returns 503.
+    operations: [reportPost]
+    source: docs/requirements.md
+    quote: If moderation-service is unavailable, reporting a post returns 503.
+  - id: PST-R18
+    statement: >-
+      The moderation callback must carry a valid X-Signature header: sha256= and the HMAC-SHA256 of the raw body in hex, with the shared secret. It is checked before anything else, and a missing or wrong signature is refused with 401.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: The callback must carry a valid signature, which is checked before anything else.
+  - id: PST-R19
+    statement: >-
+      The result rejected hides the post: reading it returns 404 and it leaves the timeline. The result approved changes nothing for readers.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: "The result `rejected` hides the post: it is treated like a post that does not exist, and it leaves the timeline."
+  - id: PST-R20
+    statement: >-
+      A repeat of the same callback returns 204 and changes nothing.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: moderation-service may send the same callback more than once. A repeat succeeds and changes nothing.
+  - id: PST-R21
+    statement: >-
+      The first result for a report is final. A different result for the same report is refused with 409.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: The first result for a report is final. A different result for the same report is refused.
+  - id: PST-R22
+    statement: >-
+      A callback for a report that does not exist is refused with 404.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: A callback for a report that does not exist is refused.
   - id: PST-C01
     statement: A request body without text is refused with 400.
     operations: [createPost]
@@ -180,8 +240,8 @@ rules:
     source: docs/openapi.yaml
     quote: "description: Post deleted"
   - id: PST-C07
-    statement: Reading, deleting, liking or unliking a post that does not exist returns 404.
-    operations: [getPost, deletePost, likePost, unlikePost]
+    statement: Reading, deleting, liking, unliking or reporting a post that does not exist returns 404.
+    operations: [getPost, deletePost, likePost, unlikePost, reportPost]
     source: docs/openapi.yaml
     quote: "description: No such post"
   - id: PST-C08
@@ -199,6 +259,24 @@ rules:
     operations: [getTimeline]
     source: docs/openapi.yaml
     quote: "description: Missing or unknown user"
+  - id: PST-C11
+    statement: >-
+      A callback without reportId or result is refused with 400.
+    operations: [receiveModerationResult]
+    source: docs/openapi.yaml
+    quote: "required: [reportId, result]"
+  - id: PST-C12
+    statement: >-
+      A callback with a field other than reportId and result is refused with 400.
+    operations: [receiveModerationResult]
+    source: docs/openapi.yaml
+    quote: "ModerationResult: type: object additionalProperties: false"
+  - id: PST-C13
+    statement: >-
+      A callback with a result other than approved or rejected is refused with 400.
+    operations: [receiveModerationResult]
+    source: docs/openapi.yaml
+    quote: "result: { type: string, enum: [approved, rejected] }"
 fixtures:
   - id: usr-alice
     description: Active, follows usr-bob
@@ -221,4 +299,11 @@ fixtures:
   - id: usr-broken
     description: user-service answers 500 for this user, which stands for it being unavailable
     source: ../user-service/docs/openapi.yaml
-open_questions: []
+  - id: BREAK_MODERATION
+    description: A post with exactly this text makes the mocked moderation-service answer 500
+    source: ../moderation-service/docs/openapi.yaml
+  - id: demo-secret
+    description: The secret that signs callbacks in the test environment
+    source: docs/requirements.md
+open_questions:
+  - What happens to a report when the callback never arrives? The post stays visible, but nothing says for how long, or whether the check is requested again.

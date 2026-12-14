@@ -801,4 +801,293 @@ cases:
       status: 400
       checks:
         - code is INVALID_REQUEST
+
+  # Report a post
+  - id: TC-PST-058
+    title: Accepts a report and keeps the post visible
+    type: positive
+    covers: [PST-R16]
+    operation: reportPost
+    given:
+      - usr-theo has created a post P
+    request:
+      user: usr-alice
+      path: { postId: id of P }
+    expect:
+      status: 202
+      checks:
+        - reportId is set
+        - Reading P still returns 200
+  - id: TC-PST-059
+    title: Returns 404 when reporting a post that does not exist
+    type: negative
+    covers: [PST-C07]
+    operation: reportPost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: 00000000-0000-0000-0000-000000000000 }
+    expect:
+      status: 404
+      checks:
+        - code is NOT_FOUND
+  - id: TC-PST-060
+    title: Returns 404 when reporting a post with a malformed ID
+    type: negative
+    covers: [PST-R11]
+    operation: reportPost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: not-a-uuid }
+    expect:
+      status: 404
+      checks:
+        - code is NOT_FOUND
+  - id: TC-PST-061
+    title: Refuses to report a post without a user
+    type: negative
+    covers: [PST-R09]
+    operation: reportPost
+    given:
+      - usr-theo has created a post P
+    request:
+      user: null
+      path: { postId: id of P }
+    expect:
+      status: 401
+      checks:
+        - code is UNAUTHENTICATED
+  - id: TC-PST-062
+    title: Lets an unknown user report a post
+    type: edge
+    covers: [PST-R10]
+    operation: reportPost
+    given:
+      - usr-theo has created a post P
+    request:
+      user: usr-missing
+      path: { postId: id of P }
+    expect:
+      status: 202
+      checks:
+        - reportId is set
+  - id: TC-PST-063
+    title: Returns 503 on report when moderation-service fails
+    type: negative
+    covers: [PST-R17]
+    operation: reportPost
+    given:
+      - usr-theo has created a post P with the text BREAK_MODERATION
+    request:
+      user: usr-alice
+      path: { postId: id of P }
+    expect:
+      status: 503
+      checks:
+        - code is MODERATION_SERVICE_UNAVAILABLE
+
+  # Moderation callback. The test plays the part of moderation-service.
+  - id: TC-PST-064
+    title: Hides the post when the result is rejected
+    type: positive
+    covers: [PST-R18, PST-R19]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 204
+      checks:
+        - Reading P returns 404
+        - P is not in the timeline of usr-theo
+  - id: TC-PST-065
+    title: Keeps the post visible when the result is approved
+    type: positive
+    covers: [PST-R18, PST-R19]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: approved }
+    expect:
+      status: 204
+      checks:
+        - Reading P still returns 200
+        - P is in the timeline of usr-theo
+  - id: TC-PST-066
+    title: Refuses a callback without a signature
+    type: negative
+    covers: [PST-R18]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+      checks:
+        - code is UNAUTHENTICATED
+        - Reading P still returns 200
+  - id: TC-PST-067
+    title: Refuses a callback signed with another secret
+    type: negative
+    covers: [PST-R18]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: signature of the body with the secret wrong-secret }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+      checks:
+        - code is UNAUTHENTICATED
+        - Reading P still returns 200
+  - id: TC-PST-068
+    title: Refuses a callback whose body was changed after signing
+    type: negative
+    covers: [PST-R18]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: valid signature of the same body with the result approved }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+      checks:
+        - code is UNAUTHENTICATED
+        - Reading P still returns 200
+  - id: TC-PST-069
+    title: Checks the signature before the body
+    type: edge
+    covers: [PST-R18]
+    operation: receiveModerationResult
+    given: []
+    request:
+      headers: { X-Signature: signature of the body with the secret wrong-secret }
+      body: the text not-json, which is not valid JSON
+    expect:
+      status: 401
+      checks:
+        - code is UNAUTHENTICATED
+  - id: TC-PST-070
+    title: Accepts the same callback twice
+    type: edge
+    covers: [PST-R20]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+      - The callback with the result rejected was already accepted for R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 204
+      checks:
+        - Reading P still returns 404
+  - id: TC-PST-071
+    title: Refuses approved after rejected
+    type: negative
+    covers: [PST-R21]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+      - The callback with the result rejected was already accepted for R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: approved }
+    expect:
+      status: 409
+      checks:
+        - code is CONFLICT
+        - Reading P still returns 404
+  - id: TC-PST-072
+    title: Refuses rejected after approved
+    type: negative
+    covers: [PST-R21]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+      - The callback with the result approved was already accepted for R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 409
+      checks:
+        - code is CONFLICT
+        - Reading P still returns 200
+  - id: TC-PST-073
+    title: Returns 404 for a report that does not exist
+    type: negative
+    covers: [PST-R22]
+    operation: receiveModerationResult
+    given: []
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: 00000000-0000-0000-0000-000000000000, result: approved }
+    expect:
+      status: 404
+      checks:
+        - code is NOT_FOUND
+  - id: TC-PST-074
+    title: Refuses a callback without a result
+    type: negative
+    covers: [PST-C11]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R }
+    expect:
+      status: 400
+      checks:
+        - code is INVALID_REQUEST
+  - id: TC-PST-075
+    title: Refuses a callback with an unknown field
+    type: negative
+    covers: [PST-C12]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: rejected, reason: spam }
+    expect:
+      status: 400
+      checks:
+        - code is INVALID_REQUEST
+        - Reading P still returns 200
+  - id: TC-PST-076
+    title: Refuses a result that is not approved or rejected
+    type: negative
+    covers: [PST-C13]
+    operation: receiveModerationResult
+    given:
+      - usr-theo has created a post P
+      - usr-alice has reported P, which returned report ID R
+    request:
+      headers: { X-Signature: valid signature of the body }
+      body: { reportId: R, result: maybe }
+    expect:
+      status: 400
+      checks:
+        - code is INVALID_REQUEST
+        - Reading P still returns 200
 uncovered: []
