@@ -66,6 +66,38 @@ paths:
         '204': { description: The post is not liked by the user }
         '401': { $ref: '#/components/responses/MissingUser' }
         '404': { $ref: '#/components/responses/NotFound' }
+  /posts/{postId}/report:
+    parameters:
+      - $ref: '#/components/parameters/PostId'
+    post:
+      operationId: reportPost
+      summary: Report a post for moderation
+      responses:
+        '202':
+          description: Report accepted, the result arrives later as a callback
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Report' }
+        '401': { $ref: '#/components/responses/MissingUser' }
+        '404': { $ref: '#/components/responses/NotFound' }
+        '503': { $ref: '#/components/responses/Unavailable' }
+  /callbacks/moderation:
+    post:
+      operationId: receiveModerationResult
+      summary: Callback that moderation-service calls with the result of a report
+      security:
+        - signature: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ModerationResult' }
+      responses:
+        '204': { description: Result accepted }
+        '400': { $ref: '#/components/responses/BadRequest' }
+        '401': { $ref: '#/components/responses/InvalidSignature' }
+        '404': { $ref: '#/components/responses/UnknownReport' }
+        '409': { $ref: '#/components/responses/Conflict' }
   /timeline:
     get:
       operationId: getTimeline
@@ -90,6 +122,7 @@ paths:
 components:
   securitySchemes:
     userId: { type: apiKey, in: header, name: X-User-Id }
+    signature: { type: apiKey, in: header, name: X-Signature }
   parameters:
     PostId:
       name: postId
@@ -126,6 +159,19 @@ components:
         nextCursor:
           type: string
           description: Absent on the last page.
+    Report:
+      type: object
+      additionalProperties: false
+      required: [reportId]
+      properties:
+        reportId: { type: string, format: uuid }
+    ModerationResult:
+      type: object
+      additionalProperties: false
+      required: [reportId, result]
+      properties:
+        reportId: { type: string }
+        result: { type: string, enum: [approved, rejected] }
     Error:
       type: object
       additionalProperties: false
@@ -133,7 +179,7 @@ components:
       properties:
         code:
           type: string
-          enum: [INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, USER_SERVICE_UNAVAILABLE, INTERNAL]
+          enum: [INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, USER_SERVICE_UNAVAILABLE, MODERATION_SERVICE_UNAVAILABLE, INTERNAL]
         message: { type: string }
   responses:
     BadRequest:
@@ -145,6 +191,15 @@ components:
     MissingUser:
       description: The X-User-Id header is missing
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    InvalidSignature:
+      description: Missing or wrong signature
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    UnknownReport:
+      description: No such report
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    Conflict:
+      description: The report already has a different result
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Forbidden:
       description: The user may not do this
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
@@ -152,5 +207,5 @@ components:
       description: No such post
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unavailable:
-      description: user-service is unavailable
+      description: A service that this request needs is unavailable
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }

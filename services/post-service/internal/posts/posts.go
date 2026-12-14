@@ -24,6 +24,11 @@ var (
 	ErrNotAuthor        = errors.New("only the author can delete a post")
 	ErrNotFound         = errors.New("post not found")
 	ErrUsersUnavailable = errors.New("user-service is unavailable")
+
+	ErrModerationUnavailable = errors.New("moderation-service is unavailable")
+	ErrReportNotFound        = errors.New("report not found")
+	ErrInvalidResult         = errors.New("result must be approved or rejected")
+	ErrResultIsFinal         = errors.New("the report already has a different result")
 )
 
 type Post struct {
@@ -41,6 +46,11 @@ type Store interface {
 	Delete(ctx context.Context, id string) error
 	Like(ctx context.Context, postID, userID string) error
 	Unlike(ctx context.Context, postID, userID string) error
+	CreateReport(ctx context.Context, postID string) (reportID string, err error)
+	DeleteReport(ctx context.Context, reportID string) error
+	// SetResult saves the first result of a report, and hides the post if it
+	// is Rejected. It returns the saved result, which may be an earlier one.
+	SetResult(ctx context.Context, reportID string, result Result) (Result, error)
 	// Timeline returns posts with Seq below before, newest first.
 	Timeline(ctx context.Context, authorIDs []string, before int64, limit int) ([]Post, error)
 }
@@ -51,13 +61,27 @@ type Users interface {
 	Following(ctx context.Context, userID string) ([]string, error)
 }
 
-type Service struct {
-	store Store
-	users Users
+// Moderation asks moderation-service to check a post. The result comes later,
+// through HandleResult.
+type Moderation interface {
+	RequestCheck(ctx context.Context, reportID, text string) error
 }
 
-func NewService(store Store, users Users) *Service {
-	return &Service{store: store, users: users}
+type Result string
+
+const (
+	Approved Result = "approved"
+	Rejected Result = "rejected"
+)
+
+type Service struct {
+	store      Store
+	users      Users
+	moderation Moderation
+}
+
+func NewService(store Store, users Users, moderation Moderation) *Service {
+	return &Service{store: store, users: users, moderation: moderation}
 }
 
 func (s *Service) Create(ctx context.Context, userID, text string) (Post, error) {
@@ -97,6 +121,38 @@ func (s *Service) Like(ctx context.Context, userID, postID string) error {
 
 func (s *Service) Unlike(ctx context.Context, userID, postID string) error {
 	return s.store.Unlike(ctx, postID, userID)
+}
+
+// Report asks for a post to be checked and returns the report ID.
+func (s *Service) Report(ctx context.Context, postID string) (string, error) {
+	post, err := s.store.Get(ctx, postID)
+	if err != nil {
+		return "", err
+	}
+	// Save the report first: the callback can arrive before RequestCheck returns.
+	reportID, err := s.store.CreateReport(ctx, postID)
+	if err != nil {
+		return "", err
+	}
+	if err := s.moderation.RequestCheck(ctx, reportID, post.Text); err != nil { // PST-R17
+		return "", errors.Join(err, s.store.DeleteReport(context.WithoutCancel(ctx), reportID))
+	}
+	return reportID, nil
+}
+
+// HandleResult processes the callback from moderation-service.
+func (s *Service) HandleResult(ctx context.Context, reportID string, result Result) error {
+	if result != Approved && result != Rejected {
+		return ErrInvalidResult
+	}
+	saved, err := s.store.SetResult(ctx, reportID, result)
+	if err != nil {
+		return err
+	}
+	if saved != result { // PST-R21. An equal result is a repeat, PST-R20.
+		return ErrResultIsFinal
+	}
+	return nil
 }
 
 // Timeline returns one page and whether more posts follow it.

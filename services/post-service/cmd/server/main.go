@@ -14,6 +14,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"emra_pro/services/post-service/internal/httpapi"
+	"emra_pro/services/post-service/internal/moderation"
 	"emra_pro/services/post-service/internal/postgres"
 	"emra_pro/services/post-service/internal/posts"
 	"emra_pro/services/post-service/internal/users"
@@ -37,10 +38,14 @@ func run(ctx context.Context) error {
 		return err
 	}
 
-	service := posts.NewService(postgres.NewStore(pool), users.NewClient(mustEnv("USER_SERVICE_URL")))
+	service := posts.NewService(
+		postgres.NewStore(pool),
+		users.NewClient(mustEnv("USER_SERVICE_URL")),
+		moderation.NewClient(mustEnv("MODERATION_SERVICE_URL"), mustEnv("MODERATION_CALLBACK_URL")),
+	)
 	server := &http.Server{
 		Addr:              ":8080",
-		Handler:           httpapi.New(service),
+		Handler:           httpapi.New(service, mustEnv("MODERATION_SECRET")),
 		ReadHeaderTimeout: 5 * time.Second,
 	}
 
