@@ -85,7 +85,7 @@ def case_html(case: dict, operation: dict, result: dict) -> str:
     lines = [f"<code>{escape(operation['method'])} {escape(operation['path'])}</code>"]
     if "user" in request:
         lines.append(f"as <code>{escape(request['user'])}</code>" if request["user"] else "without a user")
-    for part in ("path", "query", "body"):
+    for part in ("headers", "path", "query", "body"):
         if part in request:
             value = escape(json.dumps(request[part], ensure_ascii=False, default=str))
             lines.append(f"{part} <code>{value}</code>")

@@ -26,8 +26,8 @@ jobs:
         env:
           BASE: ${{ github.event.pull_request.base.sha || github.event.before }}
         run: |
-          # post-service depends on the user-service contract, not on its code.
-          paths='^(services/post-service/|services/user-service/docs/openapi\.yaml$|go\.(mod|sum)$|Makefile$|\.dockerignore$|\.claude/skills/|\.github/workflows/)'
+          # post-service depends on the contracts of these services, not on their code.
+          paths='^(services/post-service/|services/(user|moderation)-service/docs/openapi\.yaml$|go\.(mod|sum)$|Makefile$|\.dockerignore$|\.claude/skills/|\.github/workflows/)'
           # Without a usable base commit, such as on the first push, test everything.
           if ! files=$(git diff --name-only "$BASE...HEAD"); then
             affected=true
@@ -61,7 +61,7 @@ jobs:
         run: make check
 
       # The temporary environment exists only on this runner and ends with the job.
-      - name: Start the environment with a mocked user-service
+      - name: Start the environment with mocked services
         run: make up
 
       # The tests are generated with the skills. Until then, say so clearly.

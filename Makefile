@@ -8,7 +8,7 @@ SKILLS  := .claude/skills
 up: ## Build and start the service, its database and its mocks
 	$(COMPOSE) up --build --detach --wait $(SERVICE)
 	@echo "post-service:      http://localhost:8081"
-	@echo "user-service mock: http://localhost:8585"
+	@echo "mocks (Microcks):  http://localhost:8585"
 
 down: ## Stop everything and delete the demo data
 	$(COMPOSE) down --volumes
