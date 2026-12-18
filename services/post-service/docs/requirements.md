@@ -5,7 +5,7 @@ every API test names the rule it covers.
 
 | ID | Rule | Result when broken |
 |---|---|---|
-| PST-R01 | Post text has 1 to 280 characters. Leading and trailing whitespace is removed first. An emoji such as 😀 counts as one character. The NUL character is not allowed. | 400 |
+| PST-R01 | Post text has 1 to 280 characters. Leading and trailing whitespace is removed first. An emoji such as 😀 counts as one character. The NUL character is not allowed. The post is stored and returned with the trimmed text. | 400 |
 | PST-R02 | Text that is only whitespace is rejected. | 400 |
 | PST-R03 | Only an active user can create a post. A suspended user is refused. An unknown user is not authenticated. | 403 / 401 |
 | PST-R04 | Only the author can delete a post. | 403 |

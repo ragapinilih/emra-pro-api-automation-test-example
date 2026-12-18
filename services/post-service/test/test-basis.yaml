@@ -1,0 +1,268 @@
+service: post-service
+prefix: PST
+sources:
+  - docs/openapi.yaml
+  - docs/requirements.md
+  - ../user-service/docs/openapi.yaml
+  - ../moderation-service/docs/openapi.yaml
+operations:
+  - id: createPost
+    method: POST
+    path: /posts
+    statuses: [201, 400, 401, 403, 503]
+  - id: getPost
+    method: GET
+    path: /posts/{postId}
+    statuses: [200, 401, 404]
+  - id: deletePost
+    method: DELETE
+    path: /posts/{postId}
+    statuses: [204, 401, 403, 404]
+  - id: likePost
+    method: PUT
+    path: /posts/{postId}/like
+    statuses: [204, 401, 404]
+  - id: unlikePost
+    method: DELETE
+    path: /posts/{postId}/like
+    statuses: [204, 401, 404]
+  - id: reportPost
+    method: POST
+    path: /posts/{postId}/report
+    statuses: [202, 401, 404, 503]
+  - id: receiveModerationResult
+    method: POST
+    path: /callbacks/moderation
+    statuses: [204, 400, 401, 404, 409]
+  - id: getTimeline
+    method: GET
+    path: /timeline
+    statuses: [200, 400, 401, 503]
+rules:
+  # --- From requirements.md (IDs kept as written there) ---
+  - id: PST-R01
+    statement: >-
+      Post text must have 1 to 280 characters after leading and trailing
+      whitespace is removed; otherwise 400. An emoji such as 😀 counts as one
+      character. Text containing the NUL character is refused with 400. The
+      post is stored and returned with the trimmed text.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: Post text has 1 to 280 characters. Leading and trailing whitespace is removed first. An emoji such as 😀 counts as one character. The NUL character is not allowed. The post is stored and returned with the trimmed text.
+  - id: PST-R02
+    statement: Text that is only whitespace is refused with 400.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: Text that is only whitespace is rejected.
+  - id: PST-R03
+    statement: >-
+      Only an active user can create a post. A suspended user is refused with
+      403. A user unknown to user-service is refused with 401.
+    operations: [createPost]
+    source: docs/requirements.md
+    quote: Only an active user can create a post. A suspended user is refused. An unknown user is not authenticated.
+  - id: PST-R04
+    statement: A user who is not the author of a post cannot delete it and gets 403.
+    operations: [deletePost]
+    source: docs/requirements.md
+    quote: Only the author can delete a post.
+  - id: PST-R05
+    statement: >-
+      Liking a post the user already likes returns 204 and does not change the
+      like count. Removing a like that is not there returns 204 and changes
+      nothing.
+    operations: [likePost, unlikePost]
+    source: docs/requirements.md
+    quote: A user can like a post once. Liking again, or removing a like that is not there, succeeds and changes nothing.
+  - id: PST-R06
+    statement: >-
+      The timeline contains the user's own posts and the posts of the users
+      they follow, and no others, ordered newest first.
+    operations: [getTimeline]
+    source: docs/requirements.md
+    quote: The timeline shows the user's own posts and those of the users they follow, newest first.
+  - id: PST-R07
+    statement: >-
+      The timeline is paginated with a cursor. limit must be 1 to 50, otherwise
+      400; without limit a page holds at most 20 posts. Consecutive pages never
+      share a post, even if a new post is created between the requests.
+    operations: [getTimeline]
+    source: docs/requirements.md
+    quote: The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests.
+  - id: PST-R08
+    statement: >-
+      If user-service is unavailable, creating a post returns 503 and stores no
+      post, and reading the timeline returns 503.
+    operations: [createPost, getTimeline]
+    source: docs/requirements.md
+    quote: If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored.
+  - id: PST-R09
+    statement: >-
+      A request without an X-User-Id header is refused with 401, on every
+      operation except the moderation callback.
+    operations: [createPost, getPost, deletePost, likePost, unlikePost, reportPost, getTimeline]
+    source: docs/requirements.md
+    quote: Every request needs an `X-User-Id` header, except the moderation callback, which is signed instead.
+  - id: PST-R16
+    statement: >-
+      Any user can report a post and gets 202 with a report ID. The post stays
+      visible (readable and on timelines) until a moderation result arrives.
+    operations: [reportPost, getPost, getTimeline]
+    source: docs/requirements.md
+    quote: Any user can report a post. post-service asks moderation-service to check it and returns a report ID. The post stays visible until the result arrives.
+  - id: PST-R17
+    statement: If moderation-service is unavailable, reporting a post returns 503.
+    operations: [reportPost]
+    source: docs/requirements.md
+    quote: If moderation-service is unavailable, reporting a post returns 503.
+  - id: PST-R18
+    statement: >-
+      A moderation callback without a valid X-Signature (sha256= followed by the
+      hex HMAC-SHA256 of the raw body with the shared secret) is refused with
+      401. The signature is checked before anything else, so an unsigned or
+      wrongly signed request gets 401 even if its body is invalid or names an
+      unknown report.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: moderation-service sends the result later, as a callback. The callback must carry a valid signature, which is checked before anything else.
+  - id: PST-R19
+    statement: >-
+      After the result rejected, the post is treated as not existing (404 on
+      getPost, likePost, unlikePost, deletePost and reportPost) and it is no
+      longer on any timeline. After the result approved, the post reads exactly
+      as before.
+    operations: [receiveModerationResult, getPost, deletePost, likePost, unlikePost, reportPost, getTimeline]
+    source: docs/requirements.md
+    quote: 'The result `rejected` hides the post: it is treated like a post that does not exist, and it leaves the timeline. The result `approved` changes nothing for readers.'
+  - id: PST-R20
+    statement: Sending the same callback again returns 204 and changes nothing.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: moderation-service may send the same callback more than once. A repeat succeeds and changes nothing.
+  - id: PST-R21
+    statement: >-
+      Once a report has a result, a callback with a different result for the
+      same report is refused with 409 and the first result stays in effect.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: The first result for a report is final. A different result for the same report is refused.
+  - id: PST-R22
+    statement: A correctly signed callback for a report ID that does not exist is refused with 404.
+    operations: [receiveModerationResult]
+    source: docs/requirements.md
+    quote: A callback for a report that does not exist is refused.
+
+  # --- Stated only in the contract ---
+  - id: PST-C01
+    statement: Creating a post without the text field is refused with 400.
+    operations: [createPost]
+    source: docs/openapi.yaml
+    quote: "required: [text]"
+  - id: PST-C02
+    statement: Creating a post with a field other than text is refused with 400.
+    operations: [createPost]
+    source: docs/openapi.yaml
+    quote: "NewPost: type: object additionalProperties: false"
+  - id: PST-C03
+    statement: A postId that names no post returns 404.
+    operations: [getPost, deletePost, likePost, unlikePost, reportPost]
+    source: docs/openapi.yaml
+    quote: "NotFound: description: No such post"
+  - id: PST-C04
+    statement: >-
+      A created or returned post has exactly id (a UUID), authorId, text (1 to
+      280 characters), likeCount (an integer of at least 0) and createdAt (a
+      date-time), and no other field.
+    operations: [createPost, getPost, getTimeline]
+    source: docs/openapi.yaml
+    quote: "Post: type: object additionalProperties: false required: [id, authorId, text, likeCount, createdAt]"
+  - id: PST-C05
+    statement: A timeline page has items and, optionally, nextCursor, and no other field.
+    operations: [getTimeline]
+    source: docs/openapi.yaml
+    quote: "Timeline: type: object additionalProperties: false required: [items]"
+  - id: PST-C06
+    statement: The last page of the timeline has no nextCursor.
+    operations: [getTimeline]
+    source: docs/openapi.yaml
+    quote: "description: Absent on the last page."
+  - id: PST-C07
+    statement: A limit that is not an integer is refused with 400.
+    operations: [getTimeline]
+    source: docs/openapi.yaml
+    quote: "schema: { type: integer, minimum: 1, maximum: 50, default: 20 }"
+  - id: PST-C08
+    statement: The report response has exactly reportId, a UUID, and no other field.
+    operations: [reportPost]
+    source: docs/openapi.yaml
+    quote: "Report: type: object additionalProperties: false required: [reportId] properties: reportId: { type: string, format: uuid }"
+  - id: PST-C09
+    statement: A signed callback without reportId or without result is refused with 400.
+    operations: [receiveModerationResult]
+    source: docs/openapi.yaml
+    quote: "required: [reportId, result]"
+  - id: PST-C10
+    statement: A signed callback whose result is neither approved nor rejected is refused with 400.
+    operations: [receiveModerationResult]
+    source: docs/openapi.yaml
+    quote: "result: { type: string, enum: [approved, rejected] }"
+  - id: PST-C11
+    statement: A signed callback with a field other than reportId and result is refused with 400.
+    operations: [receiveModerationResult]
+    source: docs/openapi.yaml
+    quote: "ModerationResult: type: object additionalProperties: false"
+  - id: PST-C12
+    statement: >-
+      Every error response (400, 401, 403, 404, 409, 503) has a body with
+      exactly code, from the documented list, and message.
+    operations: [createPost, getPost, deletePost, likePost, unlikePost, reportPost, receiveModerationResult, getTimeline]
+    source: docs/openapi.yaml
+    quote: "Error: type: object additionalProperties: false required: [code, message]"
+fixtures:
+  - id: usr-alice
+    description: Active user (username alice). Follows usr-bob.
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-bob
+    description: Active user (username bob). Follows nobody.
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-tina
+    description: Active user (username tina). Follows usr-theo.
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-theo
+    description: Active user (username theo). Follows nobody.
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-suspended
+    description: Suspended user. Follows nobody.
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-missing
+    description: User unknown to user-service, which answers 404 for it.
+    source: ../user-service/docs/openapi.yaml
+  - id: usr-broken
+    description: user-service answers 500 for this user, on both getUser and getFollowing.
+    source: ../user-service/docs/openapi.yaml
+  - id: BREAK_MODERATION
+    description: >-
+      Post text for which the moderation-service mock answers the check with
+      500. Report a post with exactly this text to make moderation-service fail.
+    source: ../moderation-service/docs/openapi.yaml
+  - id: demo-secret
+    description: Shared HMAC-SHA256 secret for X-Signature in the test environment.
+    source: docs/requirements.md
+open_questions:
+  - "PST-R01: Which characters count as whitespace for trimming (only ASCII space, tab and newline, or all Unicode whitespace such as U+00A0 and U+3000)?"
+  - "PST-R01: \"An emoji counts as one character\": does this mean Unicode code points or grapheme clusters? Multi-code-point emoji (ZWJ families, flags, skin tones) give different lengths under each."
+  - "PST-R03 / PST-R08: user-service answers 500 for usr-broken. Does that count as \"unavailable\" (503), or only a timeout or refused connection?"
+  - "PST-R09 / contract: The 401 response says \"Missing or unknown user\", but the scope notes say liking, unliking, reading, deleting and reporting do not call user-service. On those operations, does an unknown X-User-Id (e.g. usr-missing) get 401, or is it accepted? Is an empty X-User-Id the same as a missing one?"
+  - "PST-R09 vs PST-R08: On getTimeline, does an unknown user (user-service 404) get 401 or 503? PST-R03 says 401 only for createPost."
+  - "PST-R03: Can a suspended user read the timeline, like, unlike, delete or report? The requirement only mentions creating a post."
+  - "PST-R06: What is the order of posts with the same createdAt? Is an author's own post shown to followers if the author is now suspended?"
+  - "PST-R07: What does a cursor that is malformed, or from another user's timeline, return? 400 is likely but not stated."
+  - "PST-R16: Can the same user report the same post more than once, and can authors report their own posts? Does each report get a new report ID?"
+  - "PST-R16: Since reporting does not call user-service, can a user unknown to user-service report a post?"
+  - "PST-R19: Does \"treated like a post that does not exist\" apply to the author too (so the author gets 404 when deleting their own rejected post)?"
+  - "PST-R19 / PST-R21: Two reports of the same post can get different results. If one is rejected and another approved, is the post hidden?"
+  - "PST-R22 / PST-C03: What happens when a callback arrives for a report whose post has since been deleted: 204, 404 or something else?"
+  - "When a request breaks several rules (e.g. a suspended user sends invalid text, or a non-author deletes a missing post), which status wins? Only PST-R18 sets an order (signature first)."
+  - "Which Error code goes with which status? The enum lists INVALID_REQUEST, UNAUTHENTICATED, FORBIDDEN, NOT_FOUND, CONFLICT, USER_SERVICE_UNAVAILABLE, MODERATION_SERVICE_UNAVAILABLE and INTERNAL, but no mapping is written down (e.g. is an unknown report on the callback NOT_FOUND?). Should tests check code?"
+  - "PST-R10 to PST-R15 are missing from requirements.md. Were they removed, or are rules missing from the document?"
+  - "Several requirements state more than one behaviour (e.g. PST-R01, PST-R03, PST-R07, PST-R19). Their IDs are kept as written, so test design will need several cases per rule. Should the requirements be split into one behaviour per ID?"
