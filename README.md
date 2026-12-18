@@ -3,8 +3,9 @@
 A small Twitter-like backend that shows how AI can turn a contract and
 requirements into reviewed, repeatable API tests.
 
-`post-service` is real. `user-service` exists only as a contract, and Microcks
-answers in its place, so nobody has to run or wait for it.
+`post-service` is real. `user-service` and `moderation-service` exist only as
+contracts, and Microcks answers in their place, so nobody has to run or wait for
+them.
 
 ```
 services/
@@ -14,8 +15,9 @@ services/
 │   ├── migrations/
 │   ├── test/                # written by the skills
 │   ├── Dockerfile
-│   └── docker-compose.yml   # service + database + mocked user-service
-└── user-service/docs/       # the contract, with the mock's example data
+│   └── docker-compose.yml   # service + database + mocked services
+├── user-service/docs/       # contract only, with the mock's example data
+└── moderation-service/docs/ # contract only, includes the callback it sends
 .claude/skills/              # the test generation pipeline
 .github/workflows/pr.yml
 ```
@@ -29,6 +31,9 @@ make up      # service on :8081, Microcks UI on :8585
 make logs
 make down    # stops everything and deletes the demo data
 ```
+
+Run `make down` before `make up` whenever you switch branches. Migrations run only
+when the database is created, so an old one may not fit the new code.
 
 ```
 curl -i localhost:8081/posts -H 'X-User-Id: usr-alice' -d '{"text":"Hello"}'
@@ -49,6 +54,26 @@ Users the mock knows:
 
 Any other ID is unknown to the mock, which answers 400. `post-service` then
 returns 503.
+
+## The callback
+
+Reporting a post starts a check that finishes later:
+
+1. `POST /posts/{id}/report` asks `moderation-service` for a check and returns a
+   `reportId`.
+2. `moderation-service` later calls `POST /callbacks/moderation` with the result,
+   signed with a shared secret.
+3. `rejected` hides the post. `approved` leaves it visible.
+
+The mock accepts the check but sends no callback. The tests send it themselves,
+so they never wait for it and can also send wrong, repeated and conflicting ones.
+By hand, with a `reportId` from step 1:
+
+```
+BODY='{"reportId":"<reportId>","result":"rejected"}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac demo-secret | sed 's/.* //')
+curl -i localhost:8081/callbacks/moderation -H "X-Signature: sha256=$SIG" -d "$BODY"
+```
 
 ## Generate the tests
 

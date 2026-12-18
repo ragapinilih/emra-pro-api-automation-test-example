@@ -32,6 +32,7 @@
             "type": "object", "additionalProperties": false,
             "properties": {
               "user": { "type": ["string", "null"], "description": "null means no user is sent" },
+              "headers": { "type": "object", "description": "Headers other than the user" },
               "path": { "type": "object" },
               "query": { "type": "object" },
               "body": {}

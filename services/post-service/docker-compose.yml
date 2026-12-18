@@ -1,4 +1,4 @@
-# post-service with its own database and a mocked user-service.
+# post-service with its own database. user-service and moderation-service are mocked.
 # Start it from the repo root with: make up
 name: post-service
 
@@ -9,11 +9,14 @@ services:
       dockerfile: services/post-service/Dockerfile
     environment:
       DATABASE_URL: postgres://posts:posts@post-db:5432/posts
-      USER_SERVICE_URL: http://user-service-mock:8080/rest/user-service/1.0.0
+      USER_SERVICE_URL: http://mocks:8080/rest/user-service/1.0.0
+      MODERATION_SERVICE_URL: http://mocks:8080/rest/moderation-service/1.0.0
+      MODERATION_CALLBACK_URL: http://post-service:8080/callbacks/moderation
+      MODERATION_SECRET: demo-secret # for this environment only
     ports: ["8081:8080"]
     depends_on:
       post-db: { condition: service_healthy }
-      load-user-contract: { condition: service_completed_successfully }
+      load-contracts: { condition: service_completed_successfully }
 
   # No named volume: a new environment starts with an empty database.
   post-db:
@@ -30,18 +33,22 @@ services:
       interval: 1s
       retries: 30
 
-  # Microcks answers as user-service, using the examples in its contract.
-  user-service-mock:
+  # Microcks answers as both services, using the examples in their contracts.
+  mocks:
     image: quay.io/microcks/microcks-uber:latest-native
     ports: ["8585:8080"] # UI at http://localhost:8585
 
-  # Runs once: gives the user-service contract to the mock, then exits.
-  load-user-contract:
+  # Runs once: gives the contracts to the mocks, then exits.
+  load-contracts:
     image: curlimages/curl:latest
     volumes:
-      - ../user-service/docs/openapi.yaml:/user-service.yaml:ro
-    command: >-
-      --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors
-      --form file=@/user-service.yaml
-      "http://user-service-mock:8080/api/artifact/upload?mainArtifact=true"
-    depends_on: [user-service-mock]
+      - ../user-service/docs/openapi.yaml:/contracts/user-service.yaml:ro
+      - ../moderation-service/docs/openapi.yaml:/contracts/moderation-service.yaml:ro
+    entrypoint: ["sh", "-ec"]
+    command:
+      - |
+        for contract in /contracts/*.yaml; do
+          curl --fail --silent --show-error --retry 30 --retry-delay 1 --retry-all-errors \
+            --form "file=@$$contract" "http://mocks:8080/api/artifact/upload?mainArtifact=true"
+        done
+    depends_on: [mocks]

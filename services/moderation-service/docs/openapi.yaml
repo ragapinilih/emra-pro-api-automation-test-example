@@ -1,0 +1,87 @@
+openapi: 3.0.3
+info:
+  title: moderation-service
+  version: 1.0.0
+  description: >-
+    The part of moderation-service that post-service uses. It accepts a check
+    right away and sends the result later, as a callback.
+paths:
+  /checks:
+    post:
+      operationId: requestCheck
+      summary: Ask for a post to be checked
+      # Microcks picks the answer from the text: "BREAK_MODERATION" fails.
+      x-microcks-operation:
+        dispatcher: JSON_BODY
+        dispatcherRules: |-
+          {
+            "exp": "/text",
+            "operator": "equals",
+            "cases": { "BREAK_MODERATION": "broken", "default": "accepted" }
+          }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/Check' }
+            examples:
+              accepted:
+                value:
+                  reportId: 6f1d2c9e-1111-4a5b-8c7d-000000000001
+                  text: Hello
+                  callbackUrl: http://post-service:8080/callbacks/moderation
+              broken:
+                value:
+                  reportId: 6f1d2c9e-1111-4a5b-8c7d-000000000002
+                  text: BREAK_MODERATION
+                  callbackUrl: http://post-service:8080/callbacks/moderation
+      responses:
+        '202':
+          description: The check will be done later
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, enum: [accepted] }
+              examples:
+                accepted: { value: { status: accepted } }
+        '500':
+          description: Unexpected failure
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [message]
+                properties:
+                  message: { type: string }
+              examples:
+                broken: { value: { message: internal error } }
+      callbacks:
+        result:
+          '{$request.body#/callbackUrl}':
+            post:
+              summary: The result of the check, signed in the X-Signature header
+              requestBody:
+                required: true
+                content:
+                  application/json:
+                    schema: { $ref: '#/components/schemas/Result' }
+              responses:
+                '204': { description: Result accepted }
+components:
+  schemas:
+    Check:
+      type: object
+      required: [reportId, text, callbackUrl]
+      properties:
+        reportId: { type: string }
+        text: { type: string }
+        callbackUrl: { type: string, format: uri }
+    Result:
+      type: object
+      required: [reportId, result]
+      properties:
+        reportId: { type: string }
+        result: { type: string, enum: [approved, rejected] }
