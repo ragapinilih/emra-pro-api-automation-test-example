@@ -14,13 +14,13 @@ every API test names the rule it covers.
 | PST-R07 | The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests. | 400 |
 | PST-R08 | If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored. | 503 |
 | PST-R09 | Every request needs an `X-User-Id` header, except the moderation callback, which is signed instead. | 401 |
-| PST-R16 | Any user can report a post. post-service asks moderation-service to check it and returns a report ID. The post stays visible until the result arrives. | n/a |
-| PST-R17 | If moderation-service is unavailable, reporting a post returns 503. | 503 |
-| PST-R18 | moderation-service sends the result later, as a callback. The callback must carry a valid signature, which is checked before anything else. | 401 |
-| PST-R19 | The result `rejected` hides the post: it is treated like a post that does not exist, and it leaves the timeline. The result `approved` changes nothing for readers. | n/a |
-| PST-R20 | moderation-service may send the same callback more than once. A repeat succeeds and changes nothing. | n/a |
-| PST-R21 | The first result for a report is final. A different result for the same report is refused. | 409 |
-| PST-R22 | A callback for a report that does not exist is refused. | 404 |
+| PST-R10 | Any user can report a post. post-service asks moderation-service to check it and returns a report ID. The post stays visible until the result arrives. | n/a |
+| PST-R11 | If moderation-service is unavailable, reporting a post returns 503. | 503 |
+| PST-R12 | moderation-service sends the result later, as a callback. The callback must carry a valid signature, which is checked before anything else. | 401 |
+| PST-R13 | The result `rejected` hides the post: it is treated like a post that does not exist, and it leaves the timeline. The result `approved` changes nothing for readers. | n/a |
+| PST-R14 | moderation-service may send the same callback more than once. A repeat succeeds and changes nothing. | n/a |
+| PST-R15 | The first result for a report is final. A different result for the same report is refused. | 409 |
+| PST-R16 | A callback for a report that does not exist is refused. | 404 |
 
 ## Scope notes
 

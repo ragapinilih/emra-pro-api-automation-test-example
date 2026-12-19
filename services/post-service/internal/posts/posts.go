@@ -134,7 +134,7 @@ func (s *Service) Report(ctx context.Context, postID string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := s.moderation.RequestCheck(ctx, reportID, post.Text); err != nil { // PST-R17
+	if err := s.moderation.RequestCheck(ctx, reportID, post.Text); err != nil { // PST-R11
 		return "", errors.Join(err, s.store.DeleteReport(context.WithoutCancel(ctx), reportID))
 	}
 	return reportID, nil
@@ -149,7 +149,7 @@ func (s *Service) HandleResult(ctx context.Context, reportID string, result Resu
 	if err != nil {
 		return err
 	}
-	if saved != result { // PST-R21. An equal result is a repeat, PST-R20.
+	if saved != result { // PST-R15. An equal result is a repeat, PST-R14.
 		return ErrResultIsFinal
 	}
 	return nil
