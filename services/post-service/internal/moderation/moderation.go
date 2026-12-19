@@ -55,7 +55,7 @@ func (c *Client) RequestCheck(ctx context.Context, reportID, text string) error 
 	return nil
 }
 
-// ValidSignature reports whether header is the signature of body, PST-R18.
+// ValidSignature reports whether header is the signature of body, PST-R12.
 func ValidSignature(secret string, body []byte, header string) bool {
 	mac := hmac.New(sha256.New, []byte(secret))
 	mac.Write(body)
