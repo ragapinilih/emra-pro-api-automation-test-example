@@ -12,7 +12,7 @@ every API test names the rule it covers.
 | PST-R05 | A user can like a post once. Liking again, or removing a like that is not there, succeeds and changes nothing. | n/a |
 | PST-R06 | The timeline shows the user's own posts and those of the users they follow, newest first. | n/a |
 | PST-R07 | The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests. | 400 |
-| PST-R08 | If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored. | 503 |
+| PST-R08 | If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored. Unavailable means any answer other than 200 or 404: a 5xx, no answer within 2 seconds, a refused connection, or a body that does not match the contract. | 503 |
 | PST-R09 | Every request needs an `X-User-Id` header, except the moderation callback, which is signed instead. | 401 |
 | PST-R10 | Any user can report a post. post-service asks moderation-service to check it and returns a report ID. The post stays visible until the result arrives. | n/a |
 | PST-R11 | If moderation-service is unavailable, reporting a post returns 503. | 503 |
