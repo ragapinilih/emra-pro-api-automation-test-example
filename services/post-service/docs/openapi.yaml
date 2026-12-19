@@ -39,14 +39,14 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Post' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401': { $ref: '#/components/responses/MissingUser' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       operationId: deletePost
       summary: Delete your own post
       responses:
         '204': { description: Post deleted }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401': { $ref: '#/components/responses/MissingUser' }
         '403': { $ref: '#/components/responses/Forbidden' }
         '404': { $ref: '#/components/responses/NotFound' }
   /posts/{postId}/like:
@@ -57,14 +57,14 @@ paths:
       summary: Like a post
       responses:
         '204': { description: The post is liked by the user }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401': { $ref: '#/components/responses/MissingUser' }
         '404': { $ref: '#/components/responses/NotFound' }
     delete:
       operationId: unlikePost
       summary: Remove a like
       responses:
         '204': { description: The post is not liked by the user }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401': { $ref: '#/components/responses/MissingUser' }
         '404': { $ref: '#/components/responses/NotFound' }
   /posts/{postId}/report:
     parameters:
@@ -78,7 +78,7 @@ paths:
           content:
             application/json:
               schema: { $ref: '#/components/schemas/Report' }
-        '401': { $ref: '#/components/responses/Unauthorized' }
+        '401': { $ref: '#/components/responses/MissingUser' }
         '404': { $ref: '#/components/responses/NotFound' }
         '503': { $ref: '#/components/responses/Unavailable' }
   /callbacks/moderation:
@@ -187,6 +187,9 @@ components:
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     Unauthorized:
       description: Missing or unknown user
+      content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
+    MissingUser:
+      description: The X-User-Id header is missing
       content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } }
     InvalidSignature:
       description: Missing or wrong signature

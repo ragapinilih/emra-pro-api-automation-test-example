@@ -14,6 +14,12 @@ every API test names the rule it covers.
 | PST-R07 | The timeline is paginated with a cursor. `limit` is 1 to 50, default 20. Pages never overlap, even if a new post arrives between requests. | 400 |
 | PST-R08 | If user-service is unavailable, creating a post or reading the timeline returns 503. No post is stored. | 503 |
 | PST-R09 | Every request needs an `X-User-Id` header, except the moderation callback, which is signed instead. | 401 |
+| PST-R10 | Reading, deleting, liking, unliking and reporting a post do not check that the user exists. Only creating a post and reading the timeline do. | n/a |
+| PST-R11 | A malformed post ID is treated like the ID of a post that does not exist. | 404 |
+| PST-R12 | A malformed cursor is refused. | 400 |
+| PST-R13 | Suspension only stops a user from creating posts. They can still read the timeline, like, unlike and delete their own posts. | n/a |
+| PST-R14 | Users can like their own posts. | n/a |
+| PST-R15 | The post text is checked before the user. A suspended or unknown user who sends invalid text gets 400. | 400 |
 | PST-R16 | Any user can report a post. post-service asks moderation-service to check it and returns a report ID. The post stays visible until the result arrives. | n/a |
 | PST-R17 | If moderation-service is unavailable, reporting a post returns 503. | 503 |
 | PST-R18 | moderation-service sends the result later, as a callback. The callback must carry a valid signature, which is checked before anything else. | 401 |
@@ -30,4 +36,4 @@ every API test names the rule it covers.
   HMAC-SHA256 of the raw request body in hex, using a secret that both services
   share. In the test environment the secret is `demo-secret`.
 - Liking, unliking, reading, deleting and reporting a post do not call
-  user-service.
+  user-service, so they keep working when it is down.
