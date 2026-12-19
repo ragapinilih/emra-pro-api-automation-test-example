@@ -1,0 +1,1050 @@
+# Designed from test-basis.yaml
+#
+# Conventions used below:
+# - "valid signature" means X-Signature is "sha256=" followed by the hex
+#   HMAC-SHA256 of the exact raw request body, keyed with demo-secret.
+# - "an unused UUID" means a freshly generated random UUID that no post or
+#   report has.
+# - A case refers to a post or report made in its own `given`; cases do not
+#   depend on each other.
+service: post-service
+review:
+  status: approved
+  by: Raga Pinilih
+cases:
+  # ---------- PST-R01: text length, trimming, emoji, NUL ----------
+  - id: TC-PST-001
+    title: Refuses empty text
+    type: negative
+    covers: [PST-R01, PST-C14]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: "" }
+    expect:
+      status: 400
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-002
+    title: Accepts text of exactly 1 character
+    type: edge
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: "a" }
+    expect:
+      status: 201
+  - id: TC-PST-003
+    title: Accepts text of exactly 280 characters
+    type: edge
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: '"a" repeated 280 times' }
+    expect:
+      status: 201
+  - id: TC-PST-004
+    title: Refuses text of 281 characters
+    type: negative
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: '"a" repeated 281 times' }
+    expect:
+      status: 400
+  - id: TC-PST-005
+    title: Accepts 280 characters surrounded by spaces, since they are trimmed first
+    type: edge
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: '3 spaces, then "a" repeated 280 times, then 3 spaces' }
+    expect:
+      status: 201
+  - id: TC-PST-006
+    title: Accepts 280 emoji, each counted as one character
+    type: edge
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: '"😀" (U+1F600) repeated 280 times' }
+    expect:
+      status: 201
+  - id: TC-PST-007
+    title: Refuses 281 emoji
+    type: negative
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: '"😀" (U+1F600) repeated 281 times' }
+    expect:
+      status: 400
+  - id: TC-PST-008
+    title: Refuses text containing the NUL character
+    type: negative
+    covers: [PST-R01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: '"Hello", then the NUL character (U+0000), then "world"' }
+    expect:
+      status: 400
+
+  # ---------- PST-R02: whitespace only ----------
+  - id: TC-PST-009
+    title: Refuses text made only of spaces
+    type: negative
+    covers: [PST-R02]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: "     " }
+    expect:
+      status: 400
+  - id: TC-PST-010
+    title: Refuses text made only of tabs and newlines
+    type: negative
+    covers: [PST-R02]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: "\t\n\t\n" }
+    expect:
+      status: 400
+
+  # ---------- PST-R03: who may create a post ----------
+  - id: TC-PST-011
+    title: An active user creates a post
+    type: positive
+    covers: [PST-R03, PST-C03]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: "Hello from alice" }
+    expect:
+      status: 201
+      checks:
+        - body has exactly the fields id, authorId, text, likeCount and createdAt
+        - id is a UUID
+        - authorId is usr-alice
+        - text is "Hello from alice"
+        - likeCount is an integer of at least 0
+        - createdAt is an RFC 3339 date-time
+  - id: TC-PST-012
+    title: Refuses a post from a suspended user
+    type: negative
+    covers: [PST-R03, PST-C14]
+    operation: createPost
+    given: []
+    request:
+      user: usr-suspended
+      body: { text: "Hello" }
+    expect:
+      status: 403
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-013
+    title: Refuses a post from a user unknown to user-service
+    type: negative
+    covers: [PST-R03]
+    operation: createPost
+    given: []
+    request:
+      user: usr-missing
+      body: { text: "Hello" }
+    expect:
+      status: 401
+
+  # ---------- PST-R04: only the author deletes ----------
+  - id: TC-PST-014
+    title: The author deletes their own post
+    type: positive
+    covers: [PST-R04]
+    operation: deletePost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: usr-alice
+      path: { postId: id of P }
+    expect:
+      status: 204
+  - id: TC-PST-015
+    title: Refuses to delete another user's post
+    type: negative
+    covers: [PST-R04, PST-C14]
+    operation: deletePost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 403
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+        - a later GET /posts/{id of P} as usr-alice still returns 200
+
+  # ---------- PST-R05: liking is idempotent ----------
+  - id: TC-PST-016
+    title: Likes a post
+    type: positive
+    covers: [PST-R05]
+    operation: likePost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 204
+  - id: TC-PST-017
+    title: Liking an already liked post succeeds and changes nothing
+    type: edge
+    covers: [PST-R05]
+    operation: likePost
+    given:
+      - usr-alice has created a post P
+      - usr-bob has liked P
+      - L is the likeCount of P read with GET /posts/{id of P} after that like
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 204
+      checks:
+        - a later GET /posts/{id of P} returns likeCount equal to L
+  - id: TC-PST-018
+    title: Removes a like
+    type: positive
+    covers: [PST-R05]
+    operation: unlikePost
+    given:
+      - usr-alice has created a post P
+      - usr-bob has liked P
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 204
+  - id: TC-PST-019
+    title: Removing a like that is not there succeeds and changes nothing
+    type: edge
+    covers: [PST-R05]
+    operation: unlikePost
+    given:
+      - usr-alice has created a post P
+      - usr-bob has never liked P
+      - L is the likeCount of P read with GET /posts/{id of P}
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 204
+      checks:
+        - a later GET /posts/{id of P} returns likeCount equal to L
+
+  # ---------- PST-R06: timeline content and order ----------
+  - id: TC-PST-020
+    title: Timeline holds own posts and followed users' posts, not others
+    type: positive
+    covers: [PST-R06]
+    operation: getTimeline
+    given:
+      - usr-alice follows usr-bob and not usr-tina
+      - usr-alice has created post A
+      - then usr-bob has created post B
+      - then usr-tina has created post T
+    request:
+      user: usr-alice
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - items contains A and B
+        - items does not contain T
+        - every item has an authorId of usr-alice or usr-bob
+  - id: TC-PST-021
+    title: Timeline lists posts newest first
+    type: positive
+    covers: [PST-R06]
+    operation: getTimeline
+    given:
+      - usr-alice has created post A1
+      - then usr-bob has created post B1
+      - then usr-alice has created post A2
+    request:
+      user: usr-alice
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - A2, B1 and A1 appear in that order
+        - createdAt never increases from one item to the next
+  - id: TC-PST-022
+    title: Following is one way, so bob's timeline leaves out alice
+    type: edge
+    covers: [PST-R06]
+    operation: getTimeline
+    given:
+      - usr-alice follows usr-bob; usr-bob follows nobody
+      - usr-alice has created post A
+    request:
+      user: usr-bob
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - items does not contain A
+        - every item has authorId usr-bob
+
+  # ---------- PST-R07: pagination ----------
+  - id: TC-PST-023
+    title: Refuses limit 0
+    type: negative
+    covers: [PST-R07, PST-C14]
+    operation: getTimeline
+    given: []
+    request:
+      user: usr-alice
+      query: { limit: 0 }
+    expect:
+      status: 400
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-024
+    title: Accepts limit 1
+    type: edge
+    covers: [PST-R07]
+    operation: getTimeline
+    given:
+      - usr-alice has at least 2 posts
+    request:
+      user: usr-alice
+      query: { limit: 1 }
+    expect:
+      status: 200
+      checks:
+        - items has exactly 1 post
+        - nextCursor is present
+  - id: TC-PST-025
+    title: Accepts limit 50
+    type: edge
+    covers: [PST-R07]
+    operation: getTimeline
+    given:
+      - usr-alice's timeline holds at least 51 posts
+    request:
+      user: usr-alice
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - items has exactly 50 posts
+  - id: TC-PST-026
+    title: Refuses limit 51
+    type: negative
+    covers: [PST-R07]
+    operation: getTimeline
+    given: []
+    request:
+      user: usr-alice
+      query: { limit: 51 }
+    expect:
+      status: 400
+  - id: TC-PST-027
+    title: Returns 20 posts when no limit is given
+    type: edge
+    covers: [PST-R07]
+    operation: getTimeline
+    given:
+      - usr-alice's timeline holds at least 21 posts
+    request:
+      user: usr-alice
+    expect:
+      status: 200
+      checks:
+        - items has exactly 20 posts
+        - nextCursor is present
+  - id: TC-PST-028
+    title: The next page continues where the first page ended
+    type: positive
+    covers: [PST-R07]
+    operation: getTimeline
+    given:
+      - usr-alice's timeline holds at least 4 posts
+      - page 1 was read with limit 2 and returned nextCursor C
+    request:
+      user: usr-alice
+      query: { limit: 2, cursor: C }
+    expect:
+      status: 200
+      checks:
+        - items has exactly 2 posts
+        - no post appears on both page 1 and this page
+        - every post here is older than the last post of page 1 (or equally old, with no repeat)
+  - id: TC-PST-029
+    title: Pages do not overlap when a new post arrives between requests
+    type: edge
+    covers: [PST-R07]
+    operation: getTimeline
+    given:
+      - usr-alice's timeline holds at least 4 posts
+      - page 1 was read with limit 2 and returned nextCursor C
+      - then usr-alice has created a new post N
+    request:
+      user: usr-alice
+      query: { limit: 2, cursor: C }
+    expect:
+      status: 200
+      checks:
+        - no post appears on both page 1 and this page
+        - items does not contain N
+
+  # ---------- PST-R08: user-service unavailable ----------
+  - id: TC-PST-030
+    title: Creating a post returns 503 when user-service fails
+    type: negative
+    covers: [PST-R08, PST-C14]
+    operation: createPost
+    given:
+      - user-service answers 500 for usr-broken
+    request:
+      user: usr-broken
+      body: { text: "Hello" }
+    expect:
+      status: 503
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-031
+    title: Reading the timeline returns 503 when user-service fails
+    type: negative
+    covers: [PST-R08]
+    operation: getTimeline
+    given:
+      - user-service answers 500 for usr-broken
+    request:
+      user: usr-broken
+    expect:
+      status: 503
+
+  # ---------- PST-R09: X-User-Id required, except on the callback ----------
+  - id: TC-PST-032
+    title: createPost without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09]
+    operation: createPost
+    given: []
+    request:
+      user: null
+      body: { text: "Hello" }
+    expect:
+      status: 401
+  - id: TC-PST-033
+    title: getPost without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09, PST-C14]
+    operation: getPost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: null
+      path: { postId: id of P }
+    expect:
+      status: 401
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-034
+    title: deletePost without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09]
+    operation: deletePost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: null
+      path: { postId: id of P }
+    expect:
+      status: 401
+      checks:
+        - a later GET /posts/{id of P} as usr-alice still returns 200
+  - id: TC-PST-035
+    title: likePost without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09, PST-C14]
+    operation: likePost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: null
+      path: { postId: id of P }
+    expect:
+      status: 401
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-036
+    title: unlikePost without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09, PST-C14]
+    operation: unlikePost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: null
+      path: { postId: id of P }
+    expect:
+      status: 401
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-037
+    title: reportPost without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09, PST-C14]
+    operation: reportPost
+    given:
+      - usr-alice has created a post P
+    request:
+      user: null
+      path: { postId: id of P }
+    expect:
+      status: 401
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-038
+    title: getTimeline without X-User-Id returns 401
+    type: negative
+    covers: [PST-R09]
+    operation: getTimeline
+    given: []
+    request:
+      user: null
+    expect:
+      status: 401
+  - id: TC-PST-039
+    title: The callback is accepted without X-User-Id when it is signed
+    type: positive
+    covers: [PST-R09, PST-R13]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      user: null
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: approved }
+    expect:
+      status: 204
+
+  # ---------- PST-R10: reporting ----------
+  - id: TC-PST-040
+    title: Any user reports another user's post
+    type: positive
+    covers: [PST-R10, PST-C09]
+    operation: reportPost
+    given:
+      - usr-alice has created a post P with text "Please check this"
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 202
+      checks:
+        - body has exactly the field reportId
+        - reportId is a UUID
+  - id: TC-PST-041
+    title: A reported post can still be read before the result arrives
+    type: edge
+    covers: [PST-R10]
+    operation: getPost
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P
+      - no moderation callback has been sent for that report
+    request:
+      user: usr-tina
+      path: { postId: id of P }
+    expect:
+      status: 200
+      checks:
+        - id is the id of P
+  - id: TC-PST-042
+    title: A reported post stays on the timeline before the result arrives
+    type: edge
+    covers: [PST-R10]
+    operation: getTimeline
+    given:
+      - usr-bob has created a post P
+      - usr-tina has reported P
+      - no moderation callback has been sent for that report
+    request:
+      user: usr-alice
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - items contains P
+
+  # ---------- PST-R11: moderation-service unavailable ----------
+  - id: TC-PST-043
+    title: Reporting returns 503 when moderation-service fails
+    type: negative
+    covers: [PST-R11, PST-C14]
+    operation: reportPost
+    given:
+      - usr-alice has created a post P with text "BREAK_MODERATION"
+      - moderation-service answers 500 to a check with text BREAK_MODERATION
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 503
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+
+  # ---------- PST-R12: signature checked first ----------
+  - id: TC-PST-044
+    title: Refuses a callback without X-Signature
+    type: negative
+    covers: [PST-R12, PST-C14]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+  - id: TC-PST-045
+    title: Refuses a callback signed with the wrong secret
+    type: negative
+    covers: [PST-R12]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: '"sha256=" + hex HMAC-SHA256 of the body keyed with "wrong-secret"' }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+  - id: TC-PST-046
+    title: Refuses a callback whose signature belongs to a different body
+    type: negative
+    covers: [PST-R12]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: 'valid signature of the body {"reportId": R, "result": "approved"}' }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+  - id: TC-PST-047
+    title: Refuses a signature without the sha256= prefix
+    type: edge
+    covers: [PST-R12]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: 'hex HMAC-SHA256 of the body keyed with demo-secret, with no "sha256=" prefix' }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 401
+  - id: TC-PST-048
+    title: An unsigned malformed callback gets 401, not 400
+    type: edge
+    covers: [PST-R12]
+    operation: receiveModerationResult
+    given: []
+    request:
+      body: { reportId: "x", result: "maybe", extra: true }
+    expect:
+      status: 401
+  - id: TC-PST-049
+    title: An unsigned callback for an unknown report gets 401, not 404
+    type: edge
+    covers: [PST-R12]
+    operation: receiveModerationResult
+    given: []
+    request:
+      body: { reportId: an unused UUID, result: approved }
+    expect:
+      status: 401
+
+  # ---------- PST-R13: effect of the result ----------
+  - id: TC-PST-050
+    title: Accepts a rejected result for a pending report
+    type: positive
+    covers: [PST-R13]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 204
+  - id: TC-PST-051
+    title: A rejected post reads as not found
+    type: positive
+    covers: [PST-R13]
+    operation: getPost
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+      - a signed callback {reportId R, result rejected} returned 204
+    request:
+      user: usr-tina
+      path: { postId: id of P }
+    expect:
+      status: 404
+  - id: TC-PST-052
+    title: A rejected post leaves the timeline
+    type: positive
+    covers: [PST-R13]
+    operation: getTimeline
+    given:
+      - usr-bob has created a post P
+      - usr-tina has reported P and got report ID R
+      - a signed callback {reportId R, result rejected} returned 204
+    request:
+      user: usr-alice
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - items does not contain P
+  - id: TC-PST-053
+    title: An approved post can still be read, unchanged
+    type: positive
+    covers: [PST-R13]
+    operation: getPost
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+      - a signed callback {reportId R, result approved} returned 204
+    request:
+      user: usr-tina
+      path: { postId: id of P }
+    expect:
+      status: 200
+      checks:
+        - id, authorId, text and createdAt equal those returned when P was created
+  - id: TC-PST-054
+    title: An approved post stays on the timeline
+    type: positive
+    covers: [PST-R13]
+    operation: getTimeline
+    given:
+      - usr-bob has created a post P
+      - usr-tina has reported P and got report ID R
+      - a signed callback {reportId R, result approved} returned 204
+    request:
+      user: usr-alice
+      query: { limit: 50 }
+    expect:
+      status: 200
+      checks:
+        - items contains P
+
+  # ---------- PST-R14: repeated callback ----------
+  - id: TC-PST-055
+    title: A repeated rejected callback succeeds and changes nothing
+    type: edge
+    covers: [PST-R14]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+      - a signed callback {reportId R, result rejected} returned 204
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 204
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 404
+  - id: TC-PST-056
+    title: A repeated approved callback succeeds and changes nothing
+    type: edge
+    covers: [PST-R14]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+      - a signed callback {reportId R, result approved} returned 204
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: approved }
+    expect:
+      status: 204
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+
+  # ---------- PST-R15: first result is final ----------
+  - id: TC-PST-057
+    title: Refuses rejected after approved, and the post stays visible
+    type: negative
+    covers: [PST-R15, PST-C14]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+      - a signed callback {reportId R, result approved} returned 204
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: rejected }
+    expect:
+      status: 409
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+  - id: TC-PST-058
+    title: Refuses approved after rejected, and the post stays hidden
+    type: negative
+    covers: [PST-R15]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+      - a signed callback {reportId R, result rejected} returned 204
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: approved }
+    expect:
+      status: 409
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 404
+
+  # ---------- PST-R16: unknown report ----------
+  - id: TC-PST-059
+    title: Refuses a signed callback for a report that does not exist
+    type: negative
+    covers: [PST-R16]
+    operation: receiveModerationResult
+    given: []
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: an unused UUID, result: approved }
+    expect:
+      status: 404
+
+  # ---------- Contract-only rules ----------
+  - id: TC-PST-060
+    title: Refuses a post without the text field
+    type: negative
+    covers: [PST-C01]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: {}
+    expect:
+      status: 400
+  - id: TC-PST-061
+    title: Refuses a post with an extra field
+    type: negative
+    covers: [PST-C02]
+    operation: createPost
+    given: []
+    request:
+      user: usr-alice
+      body: { text: "Hello", authorId: usr-bob }
+    expect:
+      status: 400
+  - id: TC-PST-062
+    title: Gets a post in the documented shape
+    type: positive
+    covers: [PST-C03]
+    operation: getPost
+    given:
+      - usr-alice has created a post P with text "Shape check"
+    request:
+      user: usr-bob
+      path: { postId: id of P }
+    expect:
+      status: 200
+      checks:
+        - body has exactly the fields id, authorId, text, likeCount and createdAt
+        - id is the id of P, authorId is usr-alice, text is "Shape check"
+        - likeCount is an integer of at least 0
+        - createdAt is an RFC 3339 date-time
+  - id: TC-PST-063
+    title: Getting a post that does not exist returns 404
+    type: negative
+    covers: [PST-C04, PST-C14]
+    operation: getPost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: an unused UUID }
+    expect:
+      status: 404
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-064
+    title: Deleting a post that does not exist returns 404
+    type: negative
+    covers: [PST-C05, PST-C14]
+    operation: deletePost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: an unused UUID }
+    expect:
+      status: 404
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-065
+    title: Liking a post that does not exist returns 404
+    type: negative
+    covers: [PST-C06]
+    operation: likePost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: an unused UUID }
+    expect:
+      status: 404
+  - id: TC-PST-066
+    title: Removing a like from a post that does not exist returns 404
+    type: negative
+    covers: [PST-C07]
+    operation: unlikePost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: an unused UUID }
+    expect:
+      status: 404
+  - id: TC-PST-067
+    title: Reporting a post that does not exist returns 404
+    type: negative
+    covers: [PST-C08]
+    operation: reportPost
+    given: []
+    request:
+      user: usr-alice
+      path: { postId: an unused UUID }
+    expect:
+      status: 404
+  - id: TC-PST-068
+    title: Refuses a signed callback without reportId
+    type: negative
+    covers: [PST-C10, PST-C14]
+    operation: receiveModerationResult
+    given: []
+    request:
+      headers: { X-Signature: valid signature }
+      body: { result: approved }
+    expect:
+      status: 400
+      checks:
+        - body has exactly the fields code and message
+        - code is one of the documented error codes
+  - id: TC-PST-069
+    title: Refuses a signed callback without result
+    type: negative
+    covers: [PST-C10]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R }
+    expect:
+      status: 400
+  - id: TC-PST-070
+    title: Refuses a signed callback with an unknown result value
+    type: negative
+    covers: [PST-C11]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: pending }
+    expect:
+      status: 400
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+  - id: TC-PST-071
+    title: Refuses a signed callback with an extra field
+    type: negative
+    covers: [PST-C12]
+    operation: receiveModerationResult
+    given:
+      - usr-alice has created a post P
+      - usr-bob has reported P and got report ID R
+    request:
+      headers: { X-Signature: valid signature }
+      body: { reportId: R, result: rejected, reason: spam }
+    expect:
+      status: 400
+      checks:
+        - a later GET /posts/{id of P} as usr-tina still returns 200
+  - id: TC-PST-072
+    title: The last page of the timeline has no nextCursor
+    type: edge
+    covers: [PST-C13]
+    operation: getTimeline
+    given:
+      - usr-theo follows nobody
+      - usr-theo has created at least 1 post (works with any number of posts already there)
+      - theo's timeline has been read page by page with limit 50, each time passing
+        the previous page's nextCursor, until a page came back without nextCursor
+      - every page before that final page had a nextCursor
+      - C is the nextCursor that led to the final page; if the first page was
+        already the final page, there is no C
+    request:
+      user: usr-theo
+      query: { limit: 50, cursor: "C (left out if there is no C)" }
+    expect:
+      status: 200
+      checks:
+        - nextCursor is absent
+        - no post on this page appeared on an earlier page
+uncovered: []
