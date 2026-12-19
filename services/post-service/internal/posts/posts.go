@@ -11,13 +11,13 @@ import (
 )
 
 const (
-	MaxTextLength = 280
+	MaxTextLength = 300
 	DefaultLimit  = 20
 	MaxLimit      = 50
 )
 
 var (
-	ErrInvalidText      = errors.New("text must have 1 to 280 characters")
+	ErrInvalidText      = errors.New("text must have 1 to 300 characters")
 	ErrInvalidLimit     = errors.New("limit must be from 1 to 50")
 	ErrUnknownUser      = errors.New("unknown user")
 	ErrSuspended        = errors.New("suspended users cannot post")
