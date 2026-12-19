@@ -57,6 +57,8 @@
   dl { display: grid; grid-template-columns: 90px 1fr; gap: 6px 12px; margin: 0; padding: 4px 14px 16px; }
   dt { color: var(--muted); }
   dd { margin: 0; overflow-wrap: anywhere; }
+  dd.actual { color: var(--fail); }
+  dd.actual pre { color: var(--text); margin-top: 6px; }
   ul { margin: 0; padding-left: 18px; }
   @media (max-width: 600px) { summary { flex-wrap: wrap; } summary .title { flex-basis: 100%; order: 3; } dl { grid-template-columns: 1fr; } }
 </style>

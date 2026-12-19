@@ -60,6 +60,25 @@ def message(output: str) -> str:
     return "\n".join(l.strip() for l in output.splitlines() if not l.lstrip().startswith(("===", "---")))
 
 
+def shorten(text: str) -> str:
+    """Shorten long runs of one character, such as 281 times "a", so the value stays readable."""
+    return re.sub(r"(.)\1{19,}", lambda m: f"{m[1] * 3}… ({len(m[0])} × {m[1]})", text)
+
+
+def actual_html(output: str) -> str:
+    """What the service did, taken from the test's failure message."""
+    text = message(output)
+    found = re.search(r"status = (\d+), want \d+; body: (.*)", text, re.S)
+    if not found:
+        return f"<pre>{escape(shorten(text))}</pre>"
+    status, body = found[1], found[2].strip()
+    try:
+        body = json.dumps(json.loads(body), indent=2, ensure_ascii=False)
+    except ValueError:
+        pass
+    return f"Status {status}" + (f"<pre>{escape(shorten(body))}</pre>" if body else "")
+
+
 def markdown(values: dict, rules: list, failures: list, crash: str) -> str:
     rows = [f"| {r['id']} | {', '.join(r['cases'])} | {r['result']} |" for r in rules]
     parts = [
@@ -100,7 +119,8 @@ def case_html(case: dict, operation: dict, result: dict) -> str:
         f"<dt>Given</dt><dd>{given}</dd>"
         f"<dt>Request</dt><dd>{'<br>'.join(lines)}</dd>"
         f"<dt>Expected</dt><dd>{expect}</dd>"
-        f"<dt>Time</dt><dd>{result['seconds']:.2f} s</dd></dl></details>"
+        + (f'<dt>Actual</dt><dd class="actual">{actual_html(result["output"])}</dd>' if result["result"] == "failed" else "")
+        + f"<dt>Time</dt><dd>{result['seconds']:.2f} s</dd></dl></details>"
     )
 
 
